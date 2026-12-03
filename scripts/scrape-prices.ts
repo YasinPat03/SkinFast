@@ -1,30 +1,27 @@
 /**
- * Bulk listing-price scan from the command line (the same code the
- * /api/cron/scrape-steam cron runs in slices).
+ * Group discovery + listing-price refresh from the command line.
  *
- *   npx tsx scripts/scrape-prices.ts                 # continue the current pass to its end
- *   npx tsx scripts/scrape-prices.ts --max-pages 50  # stop after 50 pages (~500 items)
- *   npx tsx scripts/scrape-prices.ts --restart       # start a new pass from the first item
+ * Steam retired `/market/search/render/` (HTTP 404). Discovery now uses
+ * `/market/actions?q=Search` (~20 requests total to cache every active skin's
+ * bucket group id), and `scripts/scrape-steam.ts` updates both listing prices
+ * and last-5-sold averages in one pass.
  *
- * A full pass is ~1,600 pages at one page every ~4 seconds: about 2 hours.
- * Progress is saved after every page, so it can be interrupted and resumed.
+ *   npx tsx scripts/scrape-prices.ts                 # run group discovery to completion
+ *   npx tsx scripts/scrape-prices.ts --max-pages 5   # stop after 5 discovery pages
+ *   npx tsx scripts/scrape-prices.ts --restart       # restart discovery from offset 0
  */
 import './env';
 import sql from '../src/lib/db';
-import { runListingsJob } from '../src/lib/market/jobs';
-import { LISTINGS_STATE_KEYS } from '../src/lib/market/listings-scan';
+import { runDiscoveryJob } from '../src/lib/market/jobs';
+import { DISCOVERY_STATE_KEYS } from '../src/lib/market/market-scan';
 import { setStates } from '../src/lib/market/state';
+import { applyAdaptiveSteamInterval, noteRateLimited, noteSteamOk } from '../src/lib/market/steam-guard';
 import { sleep } from '../src/lib/steam/http';
 
-// From a home connection a 429 usually clears within a minute.
-const RATE_LIMIT_PAUSE_MS = 60_000;
-const MAX_RATE_LIMIT_PAUSES = 10;
-// The scan runs in slices that each hold the job lock for a few minutes, the
-// same way the cron route does, so a long run here and the cron job take turns
-// on the shared progress instead of scanning the same pages twice.
 const SLICE_MS = 240_000;
 const LOCK_WAIT_MS = 30_000;
 const MAX_LOCK_WAITS = 12;
+const MAX_RATE_LIMIT_PAUSES = 10;
 
 function argValue(name: string): string | undefined {
   const index = process.argv.indexOf(name);
@@ -34,63 +31,82 @@ function argValue(name: string): string | undefined {
 async function main() {
   const maxPages = argValue('--max-pages') ? Number.parseInt(argValue('--max-pages')!, 10) : Infinity;
   if (process.argv.includes('--restart')) {
-    await setStates({ [LISTINGS_STATE_KEYS.offset]: '0', [LISTINGS_STATE_KEYS.cycleStartedAt]: '' });
-    console.log('Starting a new pass from the first item.');
+    await setStates({
+      [DISCOVERY_STATE_KEYS.offset]: '0',
+      [DISCOVERY_STATE_KEYS.startedAt]: '',
+      [DISCOVERY_STATE_KEYS.seenGroups]: '[]',
+    });
+    console.log('Starting a fresh group discovery pass from offset 0.');
   }
 
   let pagesLeft = maxPages;
   let pauses = 0;
   let lockWaits = 0;
-  let pricesWritten = 0;
+  let groupsSeen = 0;
 
   while (pagesLeft > 0) {
-    const outcome = await runListingsJob({ maxPages: pagesLeft, budgetMs: SLICE_MS, log: (message) => console.log(message) });
+    await applyAdaptiveSteamInterval();
+    const outcome = await runDiscoveryJob({
+      maxPages: pagesLeft,
+      budgetMs: SLICE_MS,
+      log: (message) => console.log(message),
+    });
 
     if (outcome.status === 'skipped') {
       if (++lockWaits > MAX_LOCK_WAITS) {
-        console.log('Another scan (cron or another terminal) has held the lock for several minutes. Try again later.');
+        console.log('Another discovery run has held the lock for several minutes. Try again later.');
         break;
       }
-      console.log('Another scan is running; waiting for it to finish its slice...');
+      console.log('Another discovery run is active; waiting...');
       await sleep(LOCK_WAIT_MS);
       continue;
     }
     lockWaits = 0;
     if (outcome.status === 'crashed') {
-      console.error(`Scan crashed: ${outcome.error}`);
+      console.error(`Discovery crashed: ${outcome.error}`);
       process.exitCode = 1;
       break;
     }
 
     const { result } = outcome;
     pagesLeft -= result.pagesFetched;
-    pricesWritten += result.pricesWritten;
+    groupsSeen += result.groupsSeen;
 
-    if (result.completedCycle) {
-      console.log(`\nPass complete. ${result.clearedUnlisted} vanished listings cleared.`);
+    if (result.completedDiscovery) {
+      await noteSteamOk(result.pagesFetched);
+      console.log(
+        `\nDiscovery complete: ${result.groupIdsCached} group ids cached, ${result.clearedUnlistedVariants} vanished variants cleared.`,
+      );
       if (result.sweepSkipped) console.log(`Note: ${result.sweepSkipped}.`);
       break;
     }
-    if (result.stoppedBy === 'budget') continue; // slice over; start the next one
+    if (result.stoppedBy === 'budget') {
+      if (result.pagesFetched > 0) await noteSteamOk(result.pagesFetched);
+      continue;
+    }
     if (result.stoppedBy === 'rate_limited' && pauses < MAX_RATE_LIMIT_PAUSES) {
       pauses++;
-      console.log(`Rate limited by Steam. Pausing ${RATE_LIMIT_PAUSE_MS / 1000}s (${pauses}/${MAX_RATE_LIMIT_PAUSES})...`);
-      await sleep(RATE_LIMIT_PAUSE_MS);
+      const next = await noteRateLimited(result.retryAfterMs);
+      const waitMs = Math.max(30_000, next.until.getTime() - Date.now());
+      console.log(`Rate limited by Steam. Pausing ${Math.round(waitMs / 1000)}s (${pauses}/${MAX_RATE_LIMIT_PAUSES})...`);
+      await sleep(waitMs);
       continue;
     }
     if (result.stoppedBy !== 'max_pages') {
-      console.log(`Stopped: ${result.stoppedBy}${result.error ? ` (${result.error})` : ''}. Run again to continue from offset ${result.offset}.`);
+      console.log(
+        `Stopped: ${result.stoppedBy}${result.error ? ` (${result.error})` : ''}. Run again to continue from offset ${result.offset}.`,
+      );
       if (outcome.status === 'failed') process.exitCode = 1;
     }
     break;
   }
 
-  console.log(`\n${pricesWritten} listing prices written this run.`);
+  console.log(`\n${groupsSeen} active market groups seen this run.`);
 }
 
 main()
   .catch((error) => {
-    console.error('Scan failed:', error);
+    console.error('Discovery failed:', error);
     process.exitCode = 1;
   })
   .finally(() => sql.end());

@@ -1,39 +1,76 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cooldownMs, decideSlice } from '../src/lib/market/scheduler';
+import { cooldownMs, decideSlice, nextIntervalMs } from '../src/lib/market/scheduler';
 
 const HOUR = 3_600_000;
-const now = Date.parse('2026-11-24T12:00:00Z');
-const base = { now, cooldownUntil: null, cycleStartedAt: null, lastCycleCompletedAt: null, cycleIntervalHours: 6 };
+const now = Date.parse('2026-12-03T12:00:00Z');
+const base = {
+  now,
+  cooldownUntil: null,
+  discoveryStartedAt: null,
+  lastDiscoveryCompletedAt: null,
+  hasGroupCache: true,
+  discoveryIntervalHours: 12,
+};
 const hoursAgo = (hours: number) => new Date(now - hours * HOUR).toISOString();
 
 test('an active cooldown sends nothing, whatever is due', () => {
-  assert.equal(decideSlice({ ...base, cooldownUntil: now + 60_000, cycleStartedAt: hoursAgo(1) }), 'cooldown');
+  assert.equal(decideSlice({ ...base, cooldownUntil: now + 60_000, discoveryStartedAt: hoursAgo(1) }), 'cooldown');
 });
 
 test('an expired cooldown no longer blocks', () => {
-  assert.equal(decideSlice({ ...base, cooldownUntil: now - 1, lastCycleCompletedAt: hoursAgo(1) }), 'sales');
+  assert.equal(decideSlice({ ...base, cooldownUntil: now - 1, lastDiscoveryCompletedAt: hoursAgo(1) }), 'sync');
 });
 
-test('a listing pass in progress is finished first', () => {
-  assert.equal(decideSlice({ ...base, cycleStartedAt: hoursAgo(1), lastCycleCompletedAt: hoursAgo(2) }), 'listings');
+test('an empty group cache or in-progress discovery runs discovery first', () => {
+  assert.equal(decideSlice({ ...base, hasGroupCache: false, lastDiscoveryCompletedAt: hoursAgo(1) }), 'discovery');
+  assert.equal(decideSlice({ ...base, discoveryStartedAt: hoursAgo(0.2), lastDiscoveryCompletedAt: hoursAgo(2) }), 'discovery');
 });
 
-test('with no completed pass on record, listings run', () => {
-  assert.equal(decideSlice(base), 'listings');
-  assert.equal(decideSlice({ ...base, lastCycleCompletedAt: 'not a date' }), 'listings');
+test('with no completed discovery on record, discovery runs', () => {
+  assert.equal(decideSlice(base), 'discovery');
+  assert.equal(decideSlice({ ...base, lastDiscoveryCompletedAt: 'not a date' }), 'discovery');
 });
 
-test('between passes, sale history gets the slice', () => {
-  assert.equal(decideSlice({ ...base, lastCycleCompletedAt: hoursAgo(5.9) }), 'sales');
+test('between discovery passes, unified skin sync gets the slice', () => {
+  assert.equal(decideSlice({ ...base, lastDiscoveryCompletedAt: hoursAgo(11.9) }), 'sync');
 });
 
-test('a new pass starts once the interval has passed', () => {
-  assert.equal(decideSlice({ ...base, lastCycleCompletedAt: hoursAgo(6) }), 'listings');
-  assert.equal(decideSlice({ ...base, lastCycleCompletedAt: hoursAgo(30) }), 'listings');
+test('a new discovery pass starts once the interval has passed', () => {
+  assert.equal(decideSlice({ ...base, lastDiscoveryCompletedAt: hoursAgo(12) }), 'discovery');
+  assert.equal(decideSlice({ ...base, lastDiscoveryCompletedAt: hoursAgo(30) }), 'discovery');
 });
 
-test('the 429 back-off doubles from 15 minutes and stops at 2 hours', () => {
+test('the 429 back-off doubles from 5 minutes and caps at 60 minutes, honouring Retry-After', () => {
   const minutes = [0, 1, 2, 3, 4, 5, 10].map((strikes) => cooldownMs(strikes) / 60_000);
-  assert.deepEqual(minutes, [15, 15, 30, 60, 120, 120, 120]);
+  assert.deepEqual(minutes, [5, 5, 10, 20, 40, 60, 60]);
+  // Retry-After longer than the base curve is respected (capped at 60 min).
+  assert.equal(cooldownMs(1, 12 * 60_000), 12 * 60_000);
+  assert.equal(cooldownMs(1, 2 * 60_000), 5 * 60_000);
+  assert.equal(cooldownMs(1, 180 * 60_000), 60 * 60_000);
+});
+
+test('AIMD pacing widens on 429 and decays smoothly after sustained clean slices', () => {
+  assert.equal(
+    nextIntervalMs({ currentMs: 15_000, minMs: 15_000, maxMs: 60_000, rateLimited: true, cleanRequests: 0 }),
+    22_500,
+  );
+  assert.equal(
+    nextIntervalMs({ currentMs: 50_000, minMs: 15_000, maxMs: 60_000, rateLimited: true, cleanRequests: 0 }),
+    60_000,
+  );
+  // Few clean requests hold steady.
+  assert.equal(
+    nextIntervalMs({ currentMs: 22_500, minMs: 15_000, maxMs: 60_000, rateLimited: false, cleanRequests: 3 }),
+    22_500,
+  );
+  // Sustained clean requests step down by 1s until minMs.
+  assert.equal(
+    nextIntervalMs({ currentMs: 22_500, minMs: 15_000, maxMs: 60_000, rateLimited: false, cleanRequests: 10 }),
+    21_500,
+  );
+  assert.equal(
+    nextIntervalMs({ currentMs: 15_000, minMs: 15_000, maxMs: 60_000, rateLimited: false, cleanRequests: 10 }),
+    15_000,
+  );
 });

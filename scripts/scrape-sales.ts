@@ -1,23 +1,19 @@
 /**
- * Sale-history refresh from the command line (the same code the
- * /api/cron/scrape-steam cron runs in slices). Reads the last-5-sold average
- * for every variant of the skins whose figures are oldest.
+ * Unified skin sync (lowest active listings + last-5-sold averages) from the
+ * command line. Uses cached Steam bucket group ids to fetch each skin in one
+ * direct GET without a 302 redirect.
  *
  *   npx tsx scripts/scrape-sales.ts                    # one slice (4 minutes)
  *   npx tsx scripts/scrape-sales.ts --loop             # keep going until nothing is due
  *   npx tsx scripts/scrape-sales.ts --max 20           # at most 20 skins
- *   npx tsx scripts/scrape-sales.ts --stale-hours 6    # refresh anything older than 6h
- *
- * Works from any country: Steam's page is in the local currency, and prices
- * are converted to USD with Steam's own rate (see src/lib/market/fx.ts).
- * A first pass over every skin is ~1,900 pages and takes several hours.
+ *   npx tsx scripts/scrape-sales.ts --stale-hours 12   # refresh anything older than 12h
  */
 import './env';
 import sql from '../src/lib/db';
-import { runSalesJob } from '../src/lib/market/jobs';
+import { runMarketSyncJob } from '../src/lib/market/jobs';
+import { applyAdaptiveSteamInterval, noteRateLimited, noteSteamOk } from '../src/lib/market/steam-guard';
 import { sleep } from '../src/lib/steam/http';
 
-const RATE_LIMIT_PAUSE_MS = 120_000;
 const MAX_RATE_LIMIT_PAUSES = 10;
 const LOCK_WAIT_MS = 30_000;
 const MAX_LOCK_WAITS = 12;
@@ -31,30 +27,32 @@ async function main() {
   const loop = process.argv.includes('--loop');
   const staleHours = Number.parseInt(argValue('--stale-hours') ?? '24', 10);
   let remaining = argValue('--max') ? Number.parseInt(argValue('--max')!, 10) : Infinity;
-  const totals = { pages: 0, items: 0, sales: 0, failures: 0 };
+  const totals = { pages: 0, items: 0, listings: 0, sales: 0, failures: 0 };
   let pauses = 0;
   let lockWaits = 0;
 
   while (remaining > 0) {
-    const outcome = await runSalesJob({
+    await applyAdaptiveSteamInterval();
+    const outcome = await runMarketSyncJob({
       budgetMs: 240_000,
       maxFetches: remaining,
-      staleHours,
+      listingsStaleHours: Math.min(staleHours, 12),
+      salesStaleHours: staleHours,
       log: (message) => console.log(message),
     });
 
     if (outcome.status === 'skipped') {
       if (++lockWaits > MAX_LOCK_WAITS) {
-        console.log('Another sales refresh (cron or another terminal) has held the lock for several minutes. Try again later.');
+        console.log('Another sync has held the lock for several minutes. Try again later.');
         break;
       }
-      console.log('Another sales refresh is running; waiting for it to finish its slice...');
+      console.log('Another sync is running; waiting for it to finish its slice...');
       await sleep(LOCK_WAIT_MS);
       continue;
     }
     lockWaits = 0;
     if (outcome.status === 'crashed') {
-      console.error(`Refresh crashed: ${outcome.error}`);
+      console.error(`Sync crashed: ${outcome.error}`);
       process.exitCode = 1;
       break;
     }
@@ -62,28 +60,33 @@ async function main() {
     const { result } = outcome;
     totals.pages += result.pagesFetched;
     totals.items += result.itemsUpdated;
+    totals.listings += result.listingsWritten;
     totals.sales += result.salesWritten;
     totals.failures += result.failures;
     remaining -= Math.max(result.pagesFetched, 1);
     console.log(
-      `[slice] ${result.itemsUpdated} skins updated (${result.salesWritten} variants), ${result.noData} without data, ` +
-        `${result.currencySkipped} unconvertible, ${result.failures} failed`,
+      `[slice] ${result.itemsUpdated} skins updated (${result.listingsWritten} prices, ${result.salesWritten} sales), ` +
+        `${result.noData} without data, ${result.currencySkipped} unconvertible, ${result.failures} failed`,
     );
 
     if (result.caughtUp) {
+      if (result.pagesFetched > 0) await noteSteamOk(result.pagesFetched);
       console.log('Nothing else is due.');
       break;
     }
     if (result.rateLimited) {
+      const next = await noteRateLimited(result.retryAfterMs);
       if (!loop || pauses >= MAX_RATE_LIMIT_PAUSES) {
-        console.log('Rate limited by Steam. Run again later.');
+        console.log(`Rate limited by Steam (cooldown until ${next.until.toISOString()}). Run again later.`);
         break;
       }
       pauses++;
-      console.log(`Rate limited by Steam. Pausing ${RATE_LIMIT_PAUSE_MS / 1000}s (${pauses}/${MAX_RATE_LIMIT_PAUSES})...`);
-      await sleep(RATE_LIMIT_PAUSE_MS);
+      const waitMs = Math.max(30_000, next.until.getTime() - Date.now());
+      console.log(`Rate limited by Steam. Pausing ${Math.round(waitMs / 1000)}s (${pauses}/${MAX_RATE_LIMIT_PAUSES})...`);
+      await sleep(waitMs);
       continue;
     }
+    if (result.pagesFetched > 0) await noteSteamOk(result.pagesFetched);
     if (outcome.status === 'failed') {
       console.error(`Stopping: ${outcome.health.last_error}`);
       process.exitCode = 1;
@@ -92,12 +95,14 @@ async function main() {
     if (!loop) break;
   }
 
-  console.log(`\nDone: ${totals.pages} pages, ${totals.items} skins updated, ${totals.sales} variants written, ${totals.failures} failures.`);
+  console.log(
+    `\nDone: ${totals.pages} pages, ${totals.items} skins updated, ${totals.listings} prices and ${totals.sales} sales written, ${totals.failures} failures.`,
+  );
 }
 
 main()
   .catch((error) => {
-    console.error('Refresh failed:', error);
+    console.error('Sync failed:', error);
     process.exitCode = 1;
   })
   .finally(() => sql.end());

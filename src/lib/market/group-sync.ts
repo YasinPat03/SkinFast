@@ -1,6 +1,6 @@
 // Writes what one Steam listing-group page says about an item into the
-// database: sale history for every variant, which variants have no listing,
-// and (when the page is in USD) the listing prices themselves.
+// database: lowest active listing prices, which variants have no listing, and
+// sale history for every variant—all from a single Steam page fetch.
 //
 // The rule this module exists to enforce: only write what the page actually
 // established. A page with no data, or in a currency that cannot be converted
@@ -20,7 +20,7 @@ import {
 } from './store';
 
 export type GroupSyncStatus =
-  // Sale history was written.
+  // Listing prices and sale history were written.
   | 'ok'
   // The page carried no market data (Steam serves that for an unlisted variant).
   | 'no_data'
@@ -86,7 +86,14 @@ async function resolveUsdRate(group: ListingGroup, liveUsdPrices: Map<string, nu
 export async function syncListingGroup(
   item: MarketItem,
   group: ListingGroup,
-  options: { liveUsdPrices?: Map<string, number>; convertListingsFor?: Set<string> } = {},
+  options: {
+    liveUsdPrices?: Map<string, number>;
+    convertListingsFor?: Set<string>;
+    // Convert and store listing prices for every listed bucket when the page is
+    // in a non-USD currency with a verified FX rate (needed when running the
+    // unified scanner from outside the US).
+    convertAllListings?: boolean;
+  } = {},
 ): Promise<GroupSyncResult> {
   const result: GroupSyncResult = {
     status: 'no_data',
@@ -98,9 +105,18 @@ export async function syncListingGroup(
   };
   if (!group.hasMarketData) return result;
 
-  // A bucket with no lowest price has no active listing. That holds whatever
-  // currency the page is in.
-  const unlisted = group.buckets.filter((bucket) => bucket.minPriceMinor === 0).map((bucket) => bucket.marketHashName);
+  // A bucket with no lowest price has no active listing; any tracked variant
+  // omitted from a non-empty bucket list (e.g. a souvenir wear that was never
+  // listed) also has no active listing. Both hold in any currency.
+  const bucketMap = new Map(group.buckets.map((bucket) => [bucket.marketHashName, bucket.minPriceMinor]));
+  const unlisted = group.buckets
+    .filter((bucket) => bucket.minPriceMinor === 0)
+    .map((bucket) => bucket.marketHashName);
+  if (group.buckets.length > 0) {
+    for (const variant of item.variants) {
+      if (!bucketMap.has(variant.marketHashName)) unlisted.push(variant.marketHashName);
+    }
+  }
   result.unlistedMarked = await markUnlisted(unlisted);
 
   const usdRate = await resolveUsdRate(group, options.liveUsdPrices);
@@ -123,26 +139,26 @@ export async function syncListingGroup(
 
   // Variants in our metadata that Steam's group does not have at all were
   // never on the market (e.g. a souvenir wear that was never dropped). Record
-  // that, so they stop counting as "not read yet" - unless a scan saw them
-  // listed, in which case the two sources disagree and nothing is concluded.
+  // that, so they stop counting as "not read yet" - unless a bucket reports an
+  // active listing for them.
   if (group.buckets.length > 0) {
     const onPage = new Set([...group.buckets.map((bucket) => bucket.marketHashName), ...group.histories.keys()]);
     for (const variant of item.variants) {
-      if (onPage.has(variant.marketHashName) || variant.listed) continue;
+      if (onPage.has(variant.marketHashName)) continue;
       sales.push({ marketHashName: variant.marketHashName, avgCents: null, sampleCount: 0, lastSaleAt: null });
     }
   }
   result.salesWritten = await saveSales(sales);
 
-  // On a USD page the lowest listings are exact, so take them as a free price
-  // refresh. On any other page a converted price is within a fraction of a
-  // percent, which is only worth storing for variants the caller could not
-  // price through search (`convertListingsFor`).
+  // On a USD page (Vercel US region / US host) the lowest listings are exact.
+  // On a non-USD page, convert when requested (unified scan / on-demand refresh).
   const exact = group.currencyId === USD_CURRENCY_ID;
   const saved = await saveListings(
     group.buckets
       .filter(
-        (bucket) => bucket.minPriceMinor > 0 && (exact || options.convertListingsFor?.has(bucket.marketHashName)),
+        (bucket) =>
+          bucket.minPriceMinor > 0 &&
+          (exact || options.convertAllListings || options.convertListingsFor?.has(bucket.marketHashName)),
       )
       .map((bucket) => ({
         marketHashName: bucket.marketHashName,

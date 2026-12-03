@@ -1,44 +1,77 @@
-// Decides what one cron slice spends its Steam requests on, and how long to
-// back off after a 429. Pure functions over state read elsewhere, so the
-// policy is testable without a database.
+// Pure scheduling and rate-limit adaptation policies for the direct Steam
+// scraper. Kept database-free so every branch is unit-tested.
 //
-// Why one decision per slice: Steam limits by request rate per IP, and a
-// per-process pacer cannot see other invocations. When the listing scan and the
-// sale-history scan ran as two crons on the same schedule, they doubled the
-// rate, drew 429s, and kept extending the ban. Now one cron does both, one
-// at a time.
+// Why one unified pipeline:
+//  - `/market/actions?q=Search` (count=100) discovers every active CS2 skin's
+//    `market_bucket_group_id` in ~20 requests (once every 12h).
+//  - `/market/listings/730/<groupId>` refreshes BOTH every wear's lowest active
+//    listing AND every wear's last-5-sold average in a single direct GET.
+//  - Running one serial stream at a sustainable per-IP interval eliminates the
+//    competing-cron bursts that used to trigger multi-hour 429 bans.
 
-export type SliceChoice = 'cooldown' | 'listings' | 'sales';
+export type SliceChoice = 'cooldown' | 'discovery' | 'sync';
 
 export interface SliceInput {
   now: number;
   // When the current 429 back-off ends (ms since epoch), or null.
   cooldownUntil: number | null;
-  // `listings:cycle_started_at`: non-empty while a pass is part-way through.
-  cycleStartedAt: string | null;
-  // `listings:last_cycle_completed_at`.
-  lastCycleCompletedAt: string | null;
-  // How long after one listing pass finishes the next one starts.
-  cycleIntervalHours: number;
+  // Non-empty while a 20-page group-discovery pass is mid-flight.
+  discoveryStartedAt: string | null;
+  // When the last full group-discovery pass finished.
+  lastDiscoveryCompletedAt: string | null;
+  // Whether the cached skin -> groupId map is empty (bootstrap needed).
+  hasGroupCache: boolean;
+  // How often to re-run the ~20-request group discovery pass.
+  discoveryIntervalHours: number;
 }
 
-// Listings come first because they carry the freshness promise (every listed
-// price confirmed within 24 hours). A pass takes about 2 hours of request time;
-// between passes, sale history gets all the time.
 export function decideSlice(input: SliceInput): SliceChoice {
   if (input.cooldownUntil != null && input.cooldownUntil > input.now) return 'cooldown';
-  if (input.cycleStartedAt) return 'listings';
-  if (!input.lastCycleCompletedAt) return 'listings';
-  const completedAt = new Date(input.lastCycleCompletedAt).getTime();
-  if (!Number.isFinite(completedAt)) return 'listings';
-  return input.now - completedAt >= input.cycleIntervalHours * 3_600_000 ? 'listings' : 'sales';
+  if (input.discoveryStartedAt || !input.hasGroupCache) return 'discovery';
+  if (!input.lastDiscoveryCompletedAt) return 'discovery';
+  const completedAt = new Date(input.lastDiscoveryCompletedAt).getTime();
+  if (!Number.isFinite(completedAt)) return 'discovery';
+  return input.now - completedAt >= input.discoveryIntervalHours * 3_600_000 ? 'discovery' : 'sync';
 }
 
-const BASE_COOLDOWN_MS = 15 * 60 * 1000;
-const MAX_COOLDOWN_MS = 2 * 60 * 60 * 1000;
+const BASE_COOLDOWN_MS = 5 * 60 * 1000;
+const MAX_COOLDOWN_MS = 60 * 60 * 1000;
 
-// Back-off after the `strikes`-th 429 in a row: 15, 30, 60, then 120 minutes.
-export function cooldownMs(strikes: number): number {
+// Back-off after the `strikes`-th 429 in a row: 5, 10, 20, 40, then 60 minutes.
+// If Steam sends an explicit `Retry-After` longer than our curve, honour it.
+export function cooldownMs(strikes: number, retryAfterMs: number | null = null): number {
   const n = Math.max(1, Math.floor(strikes));
-  return Math.min(MAX_COOLDOWN_MS, BASE_COOLDOWN_MS * 2 ** (n - 1));
+  const curved = Math.min(MAX_COOLDOWN_MS, BASE_COOLDOWN_MS * 2 ** (n - 1));
+  if (retryAfterMs != null && Number.isFinite(retryAfterMs) && retryAfterMs > curved) {
+    return Math.min(MAX_COOLDOWN_MS, Math.round(retryAfterMs));
+  }
+  return curved;
+}
+
+export interface AdaptiveIntervalInput {
+  currentMs: number;
+  minMs: number;
+  maxMs: number;
+  rateLimited: boolean;
+  // Successful requests completed in this slice without a 429.
+  cleanRequests: number;
+}
+
+const RATE_LIMIT_MULTIPLIER = 1.5;
+const CLEAN_DECAY_MS = 1_000;
+const MIN_CLEAN_REQUESTS_TO_SPEED_UP = 5;
+
+// AIMD pacing: any 429 increases spacing by 50% (up to maxMs) so subsequent
+// slices settle underneath Steam's per-IP threshold; sustained clean slices
+// slowly step back down toward minMs.
+export function nextIntervalMs(input: AdaptiveIntervalInput): number {
+  const clamp = (ms: number) => Math.max(input.minMs, Math.min(input.maxMs, Math.round(ms)));
+  const base = clamp(input.currentMs);
+  if (input.rateLimited) {
+    return clamp(base * RATE_LIMIT_MULTIPLIER);
+  }
+  if (input.cleanRequests >= MIN_CLEAN_REQUESTS_TO_SPEED_UP) {
+    return clamp(base - CLEAN_DECAY_MS);
+  }
+  return base;
 }

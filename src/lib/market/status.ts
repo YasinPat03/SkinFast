@@ -3,13 +3,13 @@
 // incomplete data instead of presenting them as if nothing were wrong.
 
 import sql from '../db';
-import { LISTINGS_STATE_KEYS } from './listings-scan';
+import { loadGroupIds } from './group-cache';
+import { DISCOVERY_STATE_KEYS } from './market-scan';
 import { type JobHealth, getJobHealth, getStates } from './state';
-import { STEAM_GUARD_KEYS } from './steam-guard';
+import { STEAM_GUARD_KEYS, getSteamCooldown } from './steam-guard';
 
 // Promise: every listed price was confirmed against Steam within this many
-// hours. A healthy scan re-confirms each one about every 8 hours (see
-// market/scheduler.ts); any listed price older than this makes the pages say so.
+// hours. Any listed price older than this makes the pages say so.
 export const LISTINGS_MAX_AGE_HOURS = 24;
 // Below this share of priced outcomes, EV figures are called out as incomplete.
 export const SALES_COVERAGE_WARN = 0.9;
@@ -27,10 +27,13 @@ export interface DataStatus {
     oldest_listed_update_at: string | null;
     last_cycle_completed_at: string | null;
     cycle_progress: { offset: number; total: number } | null;
+    cached_groups: number;
     job: JobHealth;
   };
   // Set while Steam's rate limit has every server request backing off.
   steam_cooldown_until: string | null;
+  // Current adaptive spacing between Steam requests (ms).
+  steam_interval_ms: number;
   sales: {
     // Variants whose sale history has been read at least once.
     variants_read: number;
@@ -59,7 +62,7 @@ const iso = (value: Date | string | null): string | null => (value ? new Date(va
 export async function getDataStatus(): Promise<DataStatus> {
   if (cached && cached.expiresAt > Date.now()) return cached.status;
 
-  const [listingRows, salesRows, state, listingsJob, salesJob, metadataJob] = await Promise.all([
+  const [listingRows, salesRows, state, cooldown, groupIds, listingsJob, salesJob, metadataJob] = await Promise.all([
     sql<{ tracked: number; listed: number; newest: Date | null; oldest_listed: Date | null; last_24h: number }[]>`
       SELECT COUNT(*)::int AS tracked,
              COUNT(*) FILTER (WHERE p.lowest_price_cents > 0)::int AS listed,
@@ -81,7 +84,9 @@ export async function getDataStatus(): Promise<DataStatus> {
       LEFT JOIN prices p ON p.market_hash_name = sv.market_hash_name
       LEFT JOIN last_sold_avg l ON l.market_hash_name = sv.market_hash_name
     `,
-    getStates([...Object.values(LISTINGS_STATE_KEYS), STEAM_GUARD_KEYS.until, 'last_metadata_import']),
+    getStates([...Object.values(DISCOVERY_STATE_KEYS), STEAM_GUARD_KEYS.until, 'last_metadata_import']),
+    getSteamCooldown(),
+    loadGroupIds(),
     getJobHealth('listings'),
     getJobHealth('sales'),
     getJobHealth('metadata'),
@@ -89,8 +94,8 @@ export async function getDataStatus(): Promise<DataStatus> {
 
   const listings = listingRows[0];
   const sales = salesRows[0];
-  const offset = Number.parseInt(state[LISTINGS_STATE_KEYS.offset] ?? '', 10);
-  const total = Number.parseInt(state[LISTINGS_STATE_KEYS.totalCount] ?? '', 10);
+  const offset = Number.parseInt(state[DISCOVERY_STATE_KEYS.offset] ?? '', 10);
+  const total = Number.parseInt(state[DISCOVERY_STATE_KEYS.totalGroups] ?? '', 10);
 
   const freshShare = listings.listed > 0 ? listings.last_24h / listings.listed : 0;
   const coverage = sales.outcomes > 0 ? sales.outcomes_priced / sales.outcomes : 0;
@@ -104,14 +109,14 @@ export async function getDataStatus(): Promise<DataStatus> {
       listed_confirmed_last_24h: listings.last_24h,
       listed_older_than_24h: listings.listed - listings.last_24h,
       oldest_listed_update_at: iso(listings.oldest_listed),
-      last_cycle_completed_at: state[LISTINGS_STATE_KEYS.lastCycleCompletedAt] || null,
+      last_cycle_completed_at: state[DISCOVERY_STATE_KEYS.lastCompletedAt] || null,
       cycle_progress: Number.isFinite(offset) && Number.isFinite(total) ? { offset, total } : null,
+      cached_groups: Object.keys(groupIds).length,
       job: listingsJob,
     },
     steam_cooldown_until:
-      state[STEAM_GUARD_KEYS.until] && new Date(state[STEAM_GUARD_KEYS.until]).getTime() > Date.now()
-        ? state[STEAM_GUARD_KEYS.until]
-        : null,
+      cooldown.until && cooldown.until.getTime() > Date.now() ? cooldown.until.toISOString() : null,
+    steam_interval_ms: cooldown.intervalMs,
     sales: {
       variants_read: sales.read,
       variants_with_sales: sales.with_sales,
