@@ -1,36 +1,50 @@
-// Steam Community Market search (`search/render`): the source of listing
-// prices. Works without a login and answers in USD from any country.
+// Steam Community Market search (`/market/actions?q=Search`): replaces the
+// retired `/market/search/render/` route (which began returning HTTP 404 after
+// Valve's November 23, 2026 Community Market rebuild).
 //
-// Verified behaviour (2026-11):
-//  - `pagesize` is fixed at 10 whatever `count` asks for.
-//  - Only items with at least one active listing appear.
-//  - `query` must not contain '|', '★' or '™' (they return zero results), and
-//    matching is loose, so callers must match results by exact market name.
-//  - `category_730_Type[]` narrows the listing to item types; with the weapon,
-//    knife and glove types below the catalogue shrinks from ~35.5k to ~15.8k
-//    entries, which is every item this site tracks and nothing else.
+// Verified behaviour (2026-12):
+//  - Requires header `x-valve-request-type: queryAction`.
+//  - Honours `count=100` (10x larger than the old 10-item `search/render` cap).
+//  - Always groups CS2 weapon/knife/glove skins by bucket group (`grouping: 1`):
+//    `total_count` is ~1,960 groups, so the entire active CS2 catalog fits in
+//    ~20 requests.
+//  - Because results are grouped across wears, `strMinSellSubtotal` is only the
+//    cheapest listing of the whole skin group (not per-wear). Use this endpoint
+//    to discover every active skin's `market_bucket_group_id` (`G...`) and
+//    detect vanished skins; fetch per-wear listing prices and sale histories
+//    from `/market/listings/730/<groupId>`.
 
 import { SteamFormatError, steamText } from './http';
 
-const SEARCH_URL = 'https://steamcommunity.com/market/search/render/';
+const ACTIONS_URL = 'https://steamcommunity.com/market/actions';
+
+export const SEARCH_PAGE_SIZE = 100;
 
 export const TRACKED_TYPE_TAGS = [
-  'tag_CSGO_Type_Pistol',
-  'tag_CSGO_Type_SMG',
-  'tag_CSGO_Type_Rifle',
-  'tag_CSGO_Type_SniperRifle',
-  'tag_CSGO_Type_Shotgun',
-  'tag_CSGO_Type_Machinegun',
-  'tag_CSGO_Type_Equipment',
-  'tag_CSGO_Type_Knife',
-  'tag_Type_Hands',
+  'CSGO_Type_Pistol',
+  'CSGO_Type_SMG',
+  'CSGO_Type_Rifle',
+  'CSGO_Type_SniperRifle',
+  'CSGO_Type_Shotgun',
+  'CSGO_Type_Machinegun',
+  'CSGO_Type_Equipment',
+  'CSGO_Type_Knife',
+  'Type_Hands',
 ] as const;
 
-export interface SearchItem {
-  marketHashName: string;
-  // Lowest active listing in USD cents; always > 0 for a listed item.
-  sellPriceCents: number;
-  sellListings: number;
+export interface SearchGroup {
+  // Skin name shared by every wear / StatTrak / Souvenir variant in the group
+  // (matches `skins.name`, e.g. "AK-47 | Redline" or "★ Stiletto Knife").
+  groupName: string;
+  // Steam bucket group id (`G1807209A023004`), used to load the listing page
+  // directly without a 302 redirect.
+  groupId: string | null;
+  // One representative listed variant hash name returned by Steam.
+  sampleHashName: string;
+  // Cheapest active listing across ALL wears in this group, in USD cents.
+  minPriceCents: number;
+  // Total active listings across all wears in this group.
+  sellOrders: number;
 }
 
 export interface SearchPage {
@@ -38,8 +52,8 @@ export interface SearchPage {
   totalCount: number;
   // How many results Steam returned on this page; pagination advances by this.
   resultCount: number;
-  // The results that are active listings (a price above zero).
-  items: SearchItem[];
+  grouping: number;
+  groups: SearchGroup[];
 }
 
 // "★ Karambit | Doppler" -> "Karambit Doppler"; unpainted "★ Navaja Knife" -> "Navaja Knife".
@@ -54,33 +68,66 @@ export function buildSearchQuery(weaponName: string, patternName: string | null 
 
 // "$1,629.61" or "$12.33 USD". Anything else means Steam answered in another
 // currency, and the numbers must not be stored as US cents.
-const USD_TEXT = /^\$\s?[\d,]+(\.\d{2})?(\s?USD)?$/;
+const USD_TEXT = /^\$\s?([\d,]+)(?:\.(\d{2}))?(?:\s?USD)?$/;
+const GROUP_ID_RE = /^G[0-9A-F]+$/i;
+
+export function parseUsdPriceCents(priceText: string): number {
+  const match = USD_TEXT.exec(priceText.trim());
+  if (!match) {
+    throw new SteamFormatError(`Search prices are not in USD (got "${priceText}")`);
+  }
+  const dollars = Number.parseInt(match[1].replace(/,/g, ''), 10);
+  const cents = match[2] ? Number.parseInt(match[2], 10) : 0;
+  return dollars * 100 + cents;
+}
+
+function asObject(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
 
 export function parseSearchResponse(body: unknown): SearchPage {
-  if (!body || typeof body !== 'object') throw new SteamFormatError('Search response is not an object');
-  const data = body as Record<string, unknown>;
-  if (data.success !== true) throw new SteamFormatError('Search response has success=false');
+  const root = asObject(body);
+  if (!root) throw new SteamFormatError('Search response is not an object');
+
+  // `/market/actions` wraps the payload in `{ data: { ... } }`.
+  const data = 'data' in root ? asObject(root.data) : root;
+  if (!data) throw new SteamFormatError('Search response has missing data payload');
+
   if (typeof data.total_count !== 'number' || !Array.isArray(data.results)) {
     throw new SteamFormatError('Search response is missing total_count or results');
   }
 
-  const items: SearchItem[] = [];
-  for (const raw of data.results as Record<string, unknown>[]) {
-    const marketHashName = raw?.hash_name;
-    const sellPriceCents = raw?.sell_price;
-    if (typeof marketHashName !== 'string' || typeof sellPriceCents !== 'number') {
-      throw new SteamFormatError('Search result is missing hash_name or sell_price');
+  const groups: SearchGroup[] = [];
+  for (const rawEntry of data.results) {
+    const raw = asObject(rawEntry);
+    if (!raw) throw new SteamFormatError('Search result entry is not an object');
+
+    const sampleHashName = raw.strHash;
+    const priceText = raw.strMinSellSubtotal;
+    if (typeof sampleHashName !== 'string' || typeof priceText !== 'string') {
+      throw new SteamFormatError('Search result is missing strHash or strMinSellSubtotal');
     }
-    const priceText = raw.sell_price_text;
-    if (typeof priceText === 'string' && priceText !== '' && !USD_TEXT.test(priceText.trim())) {
-      throw new SteamFormatError(`Search prices are not in USD (got "${priceText}")`);
+    if (typeof raw.eCurrency === 'number' && raw.eCurrency !== 1) {
+      throw new SteamFormatError(`Search result currency is not USD (eCurrency=${raw.eCurrency})`);
     }
-    // A result with no price is not an active listing.
-    if (sellPriceCents <= 0) continue;
-    items.push({
-      marketHashName,
-      sellPriceCents: Math.round(sellPriceCents),
-      sellListings: typeof raw.sell_listings === 'number' ? raw.sell_listings : 0,
+
+    const minPriceCents = parseUsdPriceCents(priceText);
+    if (minPriceCents <= 0) continue;
+
+    const desc = asObject(raw.asset_description);
+    const rawGroupId = typeof desc?.market_bucket_group_id === 'string' ? desc.market_bucket_group_id : null;
+    const groupId = rawGroupId && GROUP_ID_RE.test(rawGroupId) ? rawGroupId : null;
+    const groupName =
+      typeof desc?.market_bucket_group_name === 'string' && desc.market_bucket_group_name.trim() !== ''
+        ? desc.market_bucket_group_name
+        : sampleHashName;
+
+    groups.push({
+      groupName,
+      groupId,
+      sampleHashName,
+      minPriceCents,
+      sellOrders: typeof raw.cSellOrders === 'number' ? raw.cSellOrders : 0,
     });
   }
 
@@ -88,32 +135,49 @@ export function parseSearchResponse(body: unknown): SearchPage {
     start: typeof data.start === 'number' ? data.start : 0,
     totalCount: data.total_count,
     resultCount: data.results.length,
-    items,
+    grouping: typeof data.grouping === 'number' ? data.grouping : 1,
+    groups,
   };
 }
 
 export interface SearchRequest {
   start: number;
+  count?: number;
   query?: string;
   typeTags?: readonly string[];
 }
 
-export function searchUrl({ start, query, typeTags }: SearchRequest): string {
+export function searchUrl({ start, count = SEARCH_PAGE_SIZE, query, typeTags }: SearchRequest): string {
+  const filters: Record<string, string[]> = {};
+  if (typeTags && typeTags.length > 0) {
+    filters.Type = [...typeTags];
+  }
+
+  const payload: Record<string, unknown> = {
+    appid: 730,
+    filters,
+    price: { eCurrency: 1 },
+    accessoryFilters: {},
+    start,
+    count,
+    sort: 1, // sort by name
+    direction: 1, // ascending
+  };
+  if (query) payload.strQuery = query;
+
   const params = new URLSearchParams({
-    appid: '730',
-    norender: '1',
-    start: String(start),
-    count: '100',
-    sort_column: 'name',
-    sort_dir: 'asc',
+    q: 'Search',
+    qp: JSON.stringify([payload]),
   });
-  if (query) params.set('query', query);
-  for (const tag of typeTags ?? []) params.append('category_730_Type[]', tag);
-  return `${SEARCH_URL}?${params}`;
+  return `${ACTIONS_URL}?${params}`;
 }
 
 export async function fetchSearchPage(request: SearchRequest): Promise<SearchPage> {
-  const { text } = await steamText(searchUrl(request), { accept: 'json', timeoutMs: 20_000 });
+  const { text } = await steamText(searchUrl(request), {
+    accept: 'json',
+    timeoutMs: 25_000,
+    headers: { 'x-valve-request-type': 'queryAction' },
+  });
   let body: unknown;
   try {
     body = JSON.parse(text);

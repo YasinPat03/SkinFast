@@ -1,9 +1,9 @@
-// Steam's market listing page for one item. Requesting any *listed* variant
-// redirects to the item's "bucket group" page, whose embedded data carries, for
+// Steam's market listing-group page. Requesting either a bucket group id
+// (`G1807209A023004`, 1 direct GET with no redirect) or any *listed* variant
+// (302 redirect to the group page) returns embedded SSR data carrying, for
 // every wear / StatTrak / Souvenir variant of the skin at once:
-//   - the lowest active listing (0 when nothing is listed), and
-//   - the full sale history.
-// It is the only login-free source of individual sales.
+//   - the lowest active listing (`buckets[].min_price`, 0 when nothing is listed), and
+//   - the full sale history (`histories`).
 //
 // Things that have bitten this code before, and how this version handles them:
 //  - Steam has moved the embedded data twice (inline `line1` array, then
@@ -12,19 +12,19 @@
 //    item has no sales".
 //  - Prices come in the currency of the caller's country. The currency id is
 //    returned so the caller can convert or skip; nothing here assumes USD.
-//  - A variant with no active listing does not redirect and carries no data,
-//    so always ask through a listed variant.
-//  - The page is 1.5-4.5 MB and can take 20+ seconds to arrive.
+//  - Requesting by cached `groupId` avoids the 302 redirect (saving half the
+//    HTTP requests) and works even when a specific wear has no active listing.
+//  - The page is 1.5-4.5 MB uncompressed and can take 20+ seconds to arrive.
 
 import { SteamFormatError, SteamHttpError, encodeMarketName, steamText } from './http';
 
 const LISTING_URL = 'https://steamcommunity.com/market/listings/730/';
+const GROUP_ID_RE = /^G[0-9A-F]+$/i;
 
 // Steam's id for US dollars.
 export const USD_CURRENCY_ID = 1;
 
-// Longest one download may take. Callers that run inside a time limit budget
-// for two of these (the request plus its one retry).
+// Longest one download may take.
 export const PAGE_TIMEOUT_MS = 45_000;
 
 export interface SaleBucket {
@@ -44,7 +44,7 @@ export interface ListingBucket {
 
 export interface ListingGroup {
   // False when the page loaded but carried no market data at all, which is what
-  // Steam serves for a variant with no active listing.
+  // Steam serves for an unlisted variant requested by market hash name.
   hasMarketData: boolean;
   groupId: string | null;
   // Steam currency id of every price on the page; null when it has no prices.
@@ -68,6 +68,15 @@ function parseJson(text: string, what: string): unknown {
 
 function asObject(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+export function isGroupId(value: string): boolean {
+  return GROUP_ID_RE.test(value);
+}
+
+export function listingGroupUrl(target: string): string {
+  const segment = isGroupId(target) ? target : encodeMarketName(target);
+  return `${LISTING_URL}${segment}`;
 }
 
 // Pull the page's server-rendered state out of the HTML, whichever of the two
@@ -166,22 +175,23 @@ export function parseListingGroupHtml(html: string): ListingGroup {
   };
 }
 
-export async function fetchListingGroup(marketHashName: string): Promise<ListingGroup> {
-  const request = () =>
-    steamText(`${LISTING_URL}${encodeMarketName(marketHashName)}`, { accept: 'html', timeoutMs: PAGE_TIMEOUT_MS });
+// Fetch a listing group by cached `groupId` (direct, no 302 redirect) or by a
+// listed variant's `market_hash_name`.
+export async function fetchListingGroup(target: string): Promise<ListingGroup> {
+  const request = () => steamText(listingGroupUrl(target), { accept: 'html', timeoutMs: PAGE_TIMEOUT_MS });
 
   let page: { text: string; url: string };
   try {
     page = await request();
   } catch (error) {
-    // This page answers HTTP 500 now and then for no visible reason and works
-    // on the next attempt, so a server error gets one retry.
+    // Only retry 5xx (never 4xx/429). This page answers HTTP 500 now and then
+    // for no visible reason and works on the next attempt.
     if (!(error instanceof SteamHttpError) || error.status == null || error.status < 500) throw error;
     page = await request();
   }
   const { text, url } = page;
   const group = parseListingGroupHtml(text);
   const lastSegment = url.split('?')[0].split('/').pop() ?? '';
-  group.groupId = /^G[0-9A-F]+$/i.test(lastSegment) ? lastSegment : null;
+  group.groupId = isGroupId(lastSegment) ? lastSegment : isGroupId(target) ? target : null;
   return group;
 }

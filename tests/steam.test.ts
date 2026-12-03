@@ -4,75 +4,186 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { deriveUsdRate } from '../src/lib/market/fx';
 import { isListingStale } from '../src/lib/market/freshness';
-import { SteamFormatError, encodeMarketName } from '../src/lib/steam/http';
-import { parseListingGroupHtml } from '../src/lib/steam/listing-page';
+import {
+  SteamFormatError,
+  SteamHttpError,
+  encodeMarketName,
+  parseRetryAfterMs,
+  resolveSteamRequestUrl,
+} from '../src/lib/steam/http';
+import { isGroupId, listingGroupUrl, parseListingGroupHtml } from '../src/lib/steam/listing-page';
+import { orderbookUrl, parseOrderbookResponse } from '../src/lib/steam/orderbook';
 import { summarizeRecentSales } from '../src/lib/steam/sales';
-import { TRACKED_TYPE_TAGS, buildSearchQuery, parseSearchResponse, searchUrl } from '../src/lib/steam/search';
+import {
+  TRACKED_TYPE_TAGS,
+  buildSearchQuery,
+  parseSearchResponse,
+  parseUsdPriceCents,
+  searchUrl,
+} from '../src/lib/steam/search';
 
 // A real Steam listing-group page (★ Karambit | Doppler, fetched 2026-11-10
 // from Canada, so prices are in CAD), trimmed to the parts the parser reads.
 const groupHtml = readFileSync(join(__dirname, 'fixtures', 'listing-group.html'), 'utf8');
 
-test('search: parses listings, skips unlisted results, counts every result for pagination', () => {
+test('search: parses /market/actions grouped results with group ids and skips zero-priced entries', () => {
   const page = parseSearchResponse({
-    success: true,
-    start: 20,
-    pagesize: 10,
-    total_count: 15828,
-    results: [
-      { hash_name: 'AK-47 | Redline (Field-Tested)', sell_price: 3152, sell_price_text: '$31.52', sell_listings: 1211 },
-      { hash_name: '★ Sport Gloves | Vice (Minimal Wear)', sell_price: 170368, sell_price_text: '$1,703.68', sell_listings: 3 },
-      { hash_name: 'AK-47 | Sold Out (Factory New)', sell_price: 0, sell_price_text: '$0.00', sell_listings: 0 },
-    ],
+    data: {
+      start: 0,
+      total_count: 1958,
+      grouping: 1,
+      results: [
+        {
+          strHash: 'AK-47 | Redline (Battle-Scarred)',
+          cSellOrders: 1636,
+          eCurrency: 1,
+          strMinSellSubtotal: '$21.64',
+          asset_description: {
+            market_bucket_group_name: 'AK-47 | Redline',
+            market_bucket_group_id: 'G1807209A023004',
+          },
+        },
+        {
+          strHash: '★ Stiletto Knife',
+          cSellOrders: 64,
+          eCurrency: 1,
+          strMinSellSubtotal: '$1,234.56 USD',
+          asset_description: {
+            market_bucket_group_name: '★ Stiletto Knife',
+            market_bucket_group_id: 'G188A043003',
+          },
+        },
+        {
+          strHash: 'AK-47 | Sold Out (Factory New)',
+          cSellOrders: 0,
+          eCurrency: 1,
+          strMinSellSubtotal: '$0.00',
+          asset_description: {
+            market_bucket_group_name: 'AK-47 | Sold Out',
+          },
+        },
+      ],
+    },
   });
-  assert.equal(page.totalCount, 15828);
+  assert.equal(page.totalCount, 1958);
   assert.equal(page.resultCount, 3);
-  assert.deepEqual(page.items, [
-    { marketHashName: 'AK-47 | Redline (Field-Tested)', sellPriceCents: 3152, sellListings: 1211 },
-    { marketHashName: '★ Sport Gloves | Vice (Minimal Wear)', sellPriceCents: 170368, sellListings: 3 },
+  assert.equal(page.grouping, 1);
+  assert.deepEqual(page.groups, [
+    {
+      groupName: 'AK-47 | Redline',
+      groupId: 'G1807209A023004',
+      sampleHashName: 'AK-47 | Redline (Battle-Scarred)',
+      minPriceCents: 2164,
+      sellOrders: 1636,
+    },
+    {
+      groupName: '★ Stiletto Knife',
+      groupId: 'G188A043003',
+      sampleHashName: '★ Stiletto Knife',
+      minPriceCents: 123456,
+      sellOrders: 64,
+    },
   ]);
 });
 
-test('search: a response that is not what we expect is an error, never an empty page', () => {
-  assert.throws(() => parseSearchResponse({ success: false }), SteamFormatError);
+test('search: malformed or non-USD responses raise SteamFormatError', () => {
   assert.throws(() => parseSearchResponse(null), SteamFormatError);
-  assert.throws(() => parseSearchResponse({ success: true, total_count: 5 }), SteamFormatError);
+  assert.throws(() => parseSearchResponse({ data: { total_count: 5 } }), SteamFormatError);
   assert.throws(
-    () => parseSearchResponse({ success: true, total_count: 1, results: [{ name: 'no hash name', sell_price: 5 }] }),
+    () => parseSearchResponse({ data: { total_count: 1, results: [{ strHash: 'AK-47 | Redline' }] } }),
     SteamFormatError,
   );
-  // Prices in another currency must not be stored as US cents.
   assert.throws(
     () =>
       parseSearchResponse({
-        success: true,
-        total_count: 1,
-        results: [{ hash_name: 'AK-47 | Redline (Field-Tested)', sell_price: 4600, sell_price_text: 'CDN$ 46.00', sell_listings: 5 }],
+        data: {
+          total_count: 1,
+          results: [{ strHash: 'AK-47 | Redline (Field-Tested)', eCurrency: 20, strMinSellSubtotal: 'CDN$ 46.00' }],
+        },
       }),
-    /not in USD/,
+    SteamFormatError,
   );
-  // A genuinely empty result set is fine.
-  assert.deepEqual(parseSearchResponse({ success: true, start: 0, total_count: 0, results: [] }).items, []);
+  assert.throws(() => parseUsdPriceCents('CDN$ 46.00'), /not in USD/);
+  assert.equal(parseUsdPriceCents('$0.03'), 3);
+  assert.deepEqual(parseSearchResponse({ data: { start: 0, total_count: 0, grouping: 1, results: [] } }).groups, []);
 });
 
-test('search: queries drop the characters Steam returns nothing for, and URLs carry the type filter', () => {
+test('search: queries drop characters Steam ignores and URLs target /market/actions with Type facets', () => {
   assert.equal(buildSearchQuery('AK-47', 'Redline'), 'AK-47 Redline');
   assert.equal(buildSearchQuery('★ Karambit', 'Doppler'), 'Karambit Doppler');
   assert.equal(buildSearchQuery('Stiletto Knife', ''), 'Stiletto Knife');
-  assert.equal(buildSearchQuery('M4A1-S', 'Chantico\'s Fire'), "M4A1-S Chantico's Fire");
+  assert.equal(buildSearchQuery('M4A1-S', "Chantico's Fire"), "M4A1-S Chantico's Fire");
 
-  const url = new URL(searchUrl({ start: 30, query: 'AK-47 Redline', typeTags: TRACKED_TYPE_TAGS }));
-  assert.equal(url.searchParams.get('start'), '30');
-  assert.equal(url.searchParams.get('query'), 'AK-47 Redline');
-  assert.equal(url.searchParams.get('norender'), '1');
-  assert.deepEqual(url.searchParams.getAll('category_730_Type[]'), [...TRACKED_TYPE_TAGS]);
-  assert.equal(new URL(searchUrl({ start: 0 })).searchParams.has('query'), false);
+  const url = new URL(searchUrl({ start: 100, count: 100, query: 'AK-47 Redline', typeTags: TRACKED_TYPE_TAGS }));
+  assert.equal(url.pathname, '/market/actions');
+  assert.equal(url.searchParams.get('q'), 'Search');
+  const [payload] = JSON.parse(url.searchParams.get('qp')!);
+  assert.equal(payload.appid, 730);
+  assert.equal(payload.start, 100);
+  assert.equal(payload.count, 100);
+  assert.equal(payload.strQuery, 'AK-47 Redline');
+  assert.deepEqual(payload.filters.Type, [...TRACKED_TYPE_TAGS]);
+
+  const [noQueryPayload] = JSON.parse(new URL(searchUrl({ start: 0 })).searchParams.get('qp')!);
+  assert.equal('strQuery' in noQueryPayload, false);
 });
 
-test('market names are fully percent-encoded for listing URLs', () => {
+test('http helpers: Retry-After parsing, relay URL resolution, and 4xx non-retryability', () => {
+  assert.equal(parseRetryAfterMs('120'), 120_000);
+  assert.equal(parseRetryAfterMs(null), null);
+  assert.equal(parseRetryAfterMs('0'), null);
+  const baseNow = Date.parse('2026-12-03T18:00:00Z');
+  assert.equal(parseRetryAfterMs('Thu, 03 Dec 2026 18:05:00 GMT', baseNow), 300_000);
+  assert.equal(parseRetryAfterMs('Thu, 03 Dec 2026 17:55:00 GMT', baseNow), null);
+
+  assert.equal(
+    resolveSteamRequestUrl('https://steamcommunity.com/market/actions?q=Search', undefined),
+    'https://steamcommunity.com/market/actions?q=Search',
+  );
+  assert.equal(
+    resolveSteamRequestUrl('https://steamcommunity.com/market/actions?q=Search', 'https://relay.example.com/'),
+    'https://relay.example.com/market/actions?q=Search',
+  );
+
+  assert.equal(new SteamHttpError('404', 404).retryable, false);
+  assert.equal(new SteamHttpError('400', 400).retryable, false);
+  assert.equal(new SteamHttpError('500', 500).retryable, true);
+  assert.equal(new SteamHttpError('network', null).retryable, true);
+});
+
+test('market names are fully percent-encoded, while group ids pass through directly', () => {
   assert.equal(encodeMarketName('AK-47 | Redline (Field-Tested)'), 'AK-47%20%7C%20Redline%20%28Field-Tested%29');
-  assert.equal(encodeMarketName("★ StatTrak™ M9 Bayonet | Doppler (Factory New)").includes('('), false);
+  assert.equal(encodeMarketName('★ StatTrak™ M9 Bayonet | Doppler (Factory New)').includes('('), false);
   assert.equal(encodeMarketName("M4A1-S | Chantico's Fire (Minimal Wear)").includes("'"), false);
+
+  assert.equal(isGroupId('G1807209A023004'), true);
+  assert.equal(isGroupId('AK-47 | Redline (Field-Tested)'), false);
+  assert.equal(
+    listingGroupUrl('G1807209A023004'),
+    'https://steamcommunity.com/market/listings/730/G1807209A023004',
+  );
+  assert.equal(
+    listingGroupUrl('AK-47 | Redline (Field-Tested)'),
+    'https://steamcommunity.com/market/listings/730/AK-47%20%7C%20Redline%20%28Field-Tested%29',
+  );
+});
+
+test('orderbook: builds queryAction URL and parses response', () => {
+  const url = new URL(orderbookUrl('AK-47 | Redline (Field-Tested)'));
+  assert.equal(url.pathname, '/market/orderbook');
+  assert.equal(url.searchParams.get('q'), 'Load');
+  assert.deepEqual(JSON.parse(url.searchParams.get('qp')!), [730, 'AK-47 | Redline (Field-Tested)']);
+
+  assert.deepEqual(
+    parseOrderbookResponse({
+      data: {
+        success: true,
+        data: { amtMinSellOrder: 2592, amtMaxBuyOrder: 2572, cSellOrders: 1192, cBuyOrders: 47389, eCurrency: 1 },
+      },
+    }),
+    { currencyId: 1, minSellMinor: 2592, maxBuyMinor: 2572, sellOrders: 1192, buyOrders: 47389 },
+  );
+  assert.throws(() => parseOrderbookResponse({ data: { success: false } }), SteamFormatError);
 });
 
 test('listing page: reads every variant, its lowest listing and its sale history', () => {
@@ -156,9 +267,7 @@ test('recent sales: the last 5 individual sales, newest first, weighted by purch
     sampleCount: 5,
     lastSaleAt: new Date(400_000).toISOString(),
   });
-  // Order of the input does not matter.
   assert.equal(summarizeRecentSales([...history].reverse())!.averagePrice, 24);
-  // Fewer than 5 sales on record: average what there is and say how many.
   assert.deepEqual(summarizeRecentSales([{ time: 300, price: 30, count: 2 }]), {
     averagePrice: 30,
     sampleCount: 2,
@@ -169,8 +278,6 @@ test('recent sales: the last 5 individual sales, newest first, weighted by purch
 });
 
 test('currency: the rate is the tight cluster of ratios, and scattered ratios give none', () => {
-  // Real readings (USD cents from search, CAD cents from the listing page).
-  // The first five listings had not changed between the two readings.
   const unchanged = [
     { usdCents: 28750, localMinor: 40595 },
     { usdCents: 35037, localMinor: 49474 },
@@ -187,14 +294,11 @@ test('currency: the rate is the tight cluster of ratios, and scattered ratios gi
   const rate = deriveUsdRate([...moved, ...unchanged]);
   assert.ok(rate != null && Math.abs(rate - 0.7082) < 0.0002, `rate ${rate}`);
 
-  // Nothing agrees: refuse rather than guess.
   assert.equal(deriveUsdRate(moved), null);
   assert.equal(deriveUsdRate([unchanged[0]]), null);
   assert.equal(deriveUsdRate([]), null);
-  // Two agreeing readings are enough only when they are most of the evidence.
   assert.ok(deriveUsdRate(unchanged.slice(0, 2)) != null);
   assert.equal(deriveUsdRate([...unchanged.slice(0, 2), ...moved]), null);
-  // Cheap items are ignored: half a cent is too large a share of their ratio.
   assert.equal(
     deriveUsdRate([
       { usdCents: 708, localMinor: 1000 },
