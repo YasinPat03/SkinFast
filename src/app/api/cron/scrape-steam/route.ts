@@ -1,101 +1,133 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { envInt, rejectUnauthorizedCron } from '@/lib/cron-auth';
-import { type JobOutcome, runListingsJob, runSalesJob } from '@/lib/market/jobs';
-import { LISTINGS_STATE_KEYS, type ListingScanResult } from '@/lib/market/listings-scan';
-import type { SalesScanResult } from '@/lib/market/sales-scan';
+import { loadGroupIds } from '@/lib/market/group-cache';
+import { type JobOutcome, runDiscoveryJob, runMarketSyncJob } from '@/lib/market/jobs';
+import {
+  DISCOVERY_STATE_KEYS,
+  type DiscoveryResult,
+  type MarketSyncResult,
+  SYNC_FETCH_RESERVE_MS,
+} from '@/lib/market/market-scan';
 import { decideSlice } from '@/lib/market/scheduler';
 import { getStates, withLock } from '@/lib/market/state';
-import { getSteamCooldown, noteRateLimited, noteSteamOk } from '@/lib/market/steam-guard';
+import {
+  STEAM_LOCK_KEY,
+  STEAM_LOCK_TTL_MS,
+  applyAdaptiveSteamInterval,
+  getSteamCooldown,
+  noteRateLimited,
+  noteSteamOk,
+} from '@/lib/market/steam-guard';
 
-// The only cron that talks to Steam. Each run takes `lock:steam`, so at most
-// one invocation sends requests at a time, and spends one slice on either the
-// listing scan or sale history (see src/lib/market/scheduler.ts). Two crons on
-// the same schedule used to double the request rate and get rate-limited.
+// The only cron that talks to Steam. Each run takes `lock:steam`, applies the
+// adaptive per-IP interval, and runs either:
+//   - `discovery` (~20 requests to `/market/actions?q=Search` once every 12h
+//     to cache every active skin's `market_bucket_group_id`), or
+//   - `sync` (serial `/market/listings/730/<groupId>` fetches updating BOTH
+//     every wear's lowest active listing AND last-5-sold average in 1 request).
 export const maxDuration = 300;
 
-// Leaves headroom under maxDuration for the last request and the final writes.
+// Leaves headroom under maxDuration for the last request and final DB writes.
 const BUDGET_MS = 270_000;
-// A run killed by the platform never releases the lock; it expires after this.
-const STEAM_LOCK = { key: 'lock:steam', ttlMs: 6 * 60 * 1000 };
-// Sale history is only worth starting with enough time for a few pages.
-const MIN_SALES_BUDGET_MS = 60_000;
+// Only start a trailing sync slice if there is enough budget for at least one
+// listing-group download (aligned with `SYNC_FETCH_RESERVE_MS`).
+const MIN_SYNC_BUDGET_MS = SYNC_FETCH_RESERVE_MS + 10_000;
 
 const log = (message: string) => console.log(`[scrape-steam] ${message}`);
 
-type ListingsOutcome = JobOutcome<ListingScanResult>;
-type SalesOutcome = JobOutcome<SalesScanResult>;
+type DiscoveryOutcome = JobOutcome<DiscoveryResult>;
+type SyncOutcome = JobOutcome<MarketSyncResult>;
 
 interface SliceReport {
-  choice: 'cooldown' | 'listings' | 'sales';
+  choice: 'disabled' | 'cooldown' | 'discovery' | 'sync';
+  interval_ms?: number;
   cooldown_until?: string;
-  listings?: ListingsOutcome;
-  sales?: SalesOutcome;
+  discovery?: DiscoveryOutcome;
+  sync?: SyncOutcome;
   rate_limited?: boolean;
 }
 
-const listingsRateLimited = (outcome: ListingsOutcome) =>
+const discoveryRateLimited = (outcome: DiscoveryOutcome) =>
   'result' in outcome && outcome.result.stoppedBy === 'rate_limited';
-const salesRateLimited = (outcome: SalesOutcome) => 'result' in outcome && outcome.result.rateLimited;
-// Whether the slice actually got answers from Steam (so a 429 streak is over).
-const listingsReachedSteam = (outcome: ListingsOutcome) => 'result' in outcome && outcome.result.pagesFetched > 0;
-const salesReachedSteam = (outcome: SalesOutcome) => 'result' in outcome && outcome.result.pagesFetched > 0;
+const syncRateLimited = (outcome: SyncOutcome) => 'result' in outcome && outcome.result.rateLimited;
+
+function cronDisabled(): boolean {
+  const value = process.env.SCRAPER_DISABLE_VERCEL_CRON?.trim().toLowerCase();
+  return value === '1' || value === 'true';
+}
 
 async function runSlice(): Promise<SliceReport> {
   const deadline = Date.now() + BUDGET_MS;
-  const [cooldown, state] = await Promise.all([
+  const intervalMs = await applyAdaptiveSteamInterval();
+  const [cooldown, state, groupIds] = await Promise.all([
     getSteamCooldown(),
-    getStates([LISTINGS_STATE_KEYS.cycleStartedAt, LISTINGS_STATE_KEYS.lastCycleCompletedAt]),
+    getStates([DISCOVERY_STATE_KEYS.startedAt, DISCOVERY_STATE_KEYS.lastCompletedAt]),
+    loadGroupIds(),
   ]);
 
   const choice = decideSlice({
     now: Date.now(),
     cooldownUntil: cooldown.until?.getTime() ?? null,
-    cycleStartedAt: state[LISTINGS_STATE_KEYS.cycleStartedAt] || null,
-    lastCycleCompletedAt: state[LISTINGS_STATE_KEYS.lastCycleCompletedAt] || null,
-    cycleIntervalHours: envInt('LISTINGS_CYCLE_INTERVAL_HOURS', 6),
+    discoveryStartedAt: state[DISCOVERY_STATE_KEYS.startedAt] || null,
+    lastDiscoveryCompletedAt: state[DISCOVERY_STATE_KEYS.lastCompletedAt] || null,
+    hasGroupCache: Object.keys(groupIds).length > 0,
+    discoveryIntervalHours: envInt('DISCOVERY_INTERVAL_HOURS', 12),
   });
 
   if (choice === 'cooldown') {
     log(`Steam cooldown until ${cooldown.until?.toISOString()}; not sending requests`);
-    return { choice, cooldown_until: cooldown.until?.toISOString() };
+    return { choice, interval_ms: intervalMs, cooldown_until: cooldown.until?.toISOString() };
   }
 
-  const report: SliceReport = { choice };
-  let reachedSteam = false;
+  const report: SliceReport = { choice, interval_ms: intervalMs };
+  let cleanRequests = 0;
+  let retryAfterMs: number | null = null;
 
-  if (choice === 'listings') {
-    report.listings = await runListingsJob({
+  if (choice === 'discovery') {
+    report.discovery = await runDiscoveryJob({
       budgetMs: deadline - Date.now(),
-      maxPages: envInt('SCRAPER_MAX_PAGES_PER_RUN', 80),
+      maxPages: envInt('DISCOVERY_MAX_PAGES_PER_RUN', 25),
       log,
     });
-    reachedSteam = listingsReachedSteam(report.listings);
-    if (listingsRateLimited(report.listings)) report.rate_limited = true;
+    if ('result' in report.discovery) {
+      cleanRequests += report.discovery.result.pagesFetched;
+      if (discoveryRateLimited(report.discovery)) {
+        report.rate_limited = true;
+        retryAfterMs = report.discovery.result.retryAfterMs;
+      }
+    }
   }
 
-  // Sale history gets the slice when no listing pass is due, and whatever is
-  // left of a slice that finished a pass.
-  const passFinished =
-    report.listings && 'result' in report.listings && report.listings.result.completedCycle;
-  const salesBudget = deadline - Date.now();
-  if (!report.rate_limited && (choice === 'sales' || passFinished) && salesBudget >= MIN_SALES_BUDGET_MS) {
-    report.sales = await runSalesJob({
-      budgetMs: salesBudget,
-      staleHours: envInt('SALES_STALE_HOURS', 24),
-      concurrency: envInt('SALES_SCAN_CONCURRENCY', 2),
+  // Run unified skin sync when discovery is not due, or with any remaining
+  // budget after a discovery pass finishes.
+  const discoveryFinished =
+    report.discovery && 'result' in report.discovery && report.discovery.result.completedDiscovery;
+  const syncBudget = deadline - Date.now();
+  if (!report.rate_limited && (choice === 'sync' || discoveryFinished) && syncBudget >= MIN_SYNC_BUDGET_MS) {
+    report.sync = await runMarketSyncJob({
+      budgetMs: syncBudget,
+      listingsStaleHours: envInt('LISTINGS_STALE_HOURS', 12),
+      salesStaleHours: envInt('SALES_STALE_HOURS', 24),
       log,
     });
-    reachedSteam ||= salesReachedSteam(report.sales);
-    if (salesRateLimited(report.sales)) report.rate_limited = true;
+    if ('result' in report.sync) {
+      cleanRequests += report.sync.result.pagesFetched;
+      if (syncRateLimited(report.sync)) {
+        report.rate_limited = true;
+        retryAfterMs = report.sync.result.retryAfterMs;
+      }
+    }
   }
 
   if (report.rate_limited) {
-    const until = await noteRateLimited();
-    report.cooldown_until = until.toISOString();
-    log(`Rate limited by Steam; backing off until ${report.cooldown_until}`);
-  } else if (reachedSteam) {
-    await noteSteamOk();
+    const next = await noteRateLimited(retryAfterMs);
+    report.cooldown_until = next.until.toISOString();
+    report.interval_ms = next.intervalMs;
+    log(`Rate limited by Steam; backing off until ${report.cooldown_until} (interval now ${next.intervalMs}ms)`);
+  } else if (cleanRequests > 0) {
+    report.interval_ms = await noteSteamOk(cleanRequests);
   }
+
   return report;
 }
 
@@ -103,11 +135,17 @@ export async function GET(request: NextRequest) {
   const rejected = rejectUnauthorizedCron(request);
   if (rejected) return rejected;
 
-  const report = await withLock(STEAM_LOCK.key, STEAM_LOCK.ttlMs, runSlice);
-  if (!report) return NextResponse.json({ status: 'skipped', reason: 'Another run holds lock:steam' });
+  // Set SCRAPER_DISABLE_VERCEL_CRON=1 when running `scripts/scrape-steam.ts` on
+  // a dedicated static-IP worker so Vercel's shared egress IPs never hit Steam.
+  if (cronDisabled()) {
+    return NextResponse.json({ choice: 'disabled', reason: 'SCRAPER_DISABLE_VERCEL_CRON is enabled' });
+  }
 
-  // Always 200 for a slice that was handled; the body and each job's health
-  // record say how it went. A crash is the only 500.
-  const crashed = report.listings?.status === 'crashed' || report.sales?.status === 'crashed';
+  const report = await withLock(STEAM_LOCK_KEY, STEAM_LOCK_TTL_MS, runSlice);
+  if (!report) return NextResponse.json({ status: 'skipped', reason: `Another run holds ${STEAM_LOCK_KEY}` });
+
+  // Always 200 for a handled slice; the body and job health records carry the
+  // outcome. A crash is the only 500.
+  const crashed = report.discovery?.status === 'crashed' || report.sync?.status === 'crashed';
   return NextResponse.json(report, { status: crashed ? 500 : 200 });
 }

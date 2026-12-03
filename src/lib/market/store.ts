@@ -83,6 +83,37 @@ export async function markUnlisted(names: string[]): Promise<string[]> {
   return rows.map((row) => row.market_hash_name);
 }
 
+// Clear every currently-listed variant belonging to skins that have disappeared
+// from Steam's active market groups in two consecutive discovery passes.
+export async function markSkinsUnlisted(skinNames: string[]): Promise<number> {
+  if (skinNames.length === 0) return 0;
+  const rows = await sql`
+    UPDATE prices p
+    SET lowest_price_cents = NULL, sell_listings = 0, updated_at = NOW()
+    WHERE p.lowest_price_cents IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM skin_variants sv
+        JOIN skins s ON s.id = sv.skin_id
+        WHERE sv.market_hash_name = p.market_hash_name
+          AND s.name = ANY(${skinNames}::text[])
+      )
+    RETURNING p.market_hash_name
+  `;
+  return rows.length;
+}
+
+export async function listSkinsWithListedVariants(): Promise<string[]> {
+  const rows = await sql<{ name: string }[]>`
+    SELECT DISTINCT s.name
+    FROM skins s
+    JOIN skin_variants sv ON sv.skin_id = s.id
+    JOIN prices p ON p.market_hash_name = sv.market_hash_name
+    WHERE p.lowest_price_cents IS NOT NULL
+  `;
+  return rows.map((row) => row.name);
+}
+
 export async function countListedVariants(): Promise<number> {
   const [row] = await sql<{ count: number }[]>`
     SELECT COUNT(*)::int AS count
@@ -91,31 +122,6 @@ export async function countListedVariants(): Promise<number> {
       AND EXISTS (SELECT 1 FROM skin_variants sv WHERE sv.market_hash_name = p.market_hash_name)
   `;
   return row.count;
-}
-
-// Tracked variants still marked as listed whose listing was last confirmed
-// before `cutoff`.
-export async function countListingsNotSeenSince(cutoff: string): Promise<number> {
-  const [row] = await sql<{ count: number }[]>`
-    SELECT COUNT(*)::int AS count
-    FROM prices p
-    WHERE p.lowest_price_cents IS NOT NULL
-      AND p.updated_at < ${cutoff}
-      AND EXISTS (SELECT 1 FROM skin_variants sv WHERE sv.market_hash_name = p.market_hash_name)
-  `;
-  return row.count;
-}
-
-export async function clearListingsNotSeenSince(cutoff: string): Promise<number> {
-  const rows = await sql`
-    UPDATE prices p
-    SET lowest_price_cents = NULL, sell_listings = 0, updated_at = NOW()
-    WHERE p.lowest_price_cents IS NOT NULL
-      AND p.updated_at < ${cutoff}
-      AND EXISTS (SELECT 1 FROM skin_variants sv WHERE sv.market_hash_name = p.market_hash_name)
-    RETURNING p.market_hash_name
-  `;
-  return rows.length;
 }
 
 export interface SaleQuote {
@@ -238,8 +244,8 @@ export async function loadMarketItemByName(skinName: string): Promise<MarketItem
   };
 }
 
-// The variant to request Steam's listing page through. Only a listed variant
-// redirects to the group page that carries every variant's data.
+// The variant to request Steam's listing page through when no cached group id
+// is available yet. Only a listed variant redirects to the group page.
 export function pickGroupEntryVariant(item: MarketItem): MarketVariant | null {
   const listed = item.variants.filter((variant) => variant.listed);
   return (
@@ -250,14 +256,15 @@ export function pickGroupEntryVariant(item: MarketItem): MarketVariant | null {
   );
 }
 
-// Item names ordered by how badly their sale history needs a refresh: never
-// read first, then oldest. `olderThanHours` skips anything read more recently.
-// Items with no listed variant are left out: Steam serves their sale history
-// only through a listed variant, so there is nothing to fetch until one lists.
-export async function nextItemsForSales(options: {
+// Skins ordered by how urgently their listings or sale histories need a refresh:
+// never-checked first, then oldest across both `prices` and `last_sold_avg`.
+// One listing-group fetch refreshes both tables at once.
+export async function nextItemsForMarketSync(options: {
   limit: number;
-  olderThanHours: number;
+  listingsStaleHours: number;
+  salesStaleHours: number;
   exclude: string[];
+  knownGroupNames: string[];
 }): Promise<string[]> {
   const rows = await sql<{ name: string }[]>`
     SELECT s.name
@@ -267,29 +274,38 @@ export async function nextItemsForSales(options: {
     LEFT JOIN last_sold_avg l ON l.market_hash_name = sv.market_hash_name
     WHERE NOT (s.name = ANY(${options.exclude}::text[]))
     GROUP BY s.name
-    HAVING bool_or(p.lowest_price_cents > 0)
-       AND (bool_or(l.sample_count IS NULL)
-            OR MIN(l.updated_at) < NOW() - (${options.olderThanHours} || ' hours')::INTERVAL)
-    ORDER BY bool_or(l.sample_count IS NULL) DESC, MIN(l.updated_at) ASC NULLS FIRST, s.name
+    HAVING (s.name = ANY(${options.knownGroupNames}::text[]) OR bool_or(p.lowest_price_cents > 0))
+       AND (
+         bool_or(p.updated_at IS NULL)
+         OR MIN(p.updated_at) FILTER (WHERE p.lowest_price_cents > 0) < NOW() - (${options.listingsStaleHours} || ' hours')::INTERVAL
+         OR bool_or(l.sample_count IS NULL)
+         OR MIN(l.updated_at) < NOW() - (${options.salesStaleHours} || ' hours')::INTERVAL
+       )
+    ORDER BY
+      (bool_or(p.updated_at IS NULL) OR bool_or(l.sample_count IS NULL)) DESC,
+      LEAST(
+        COALESCE(MIN(p.updated_at) FILTER (WHERE p.lowest_price_cents > 0), MIN(p.updated_at), '1970-01-01'::timestamptz),
+        COALESCE(MIN(l.updated_at) FILTER (WHERE l.sample_count IS NOT NULL), '1970-01-01'::timestamptz)
+      ) ASC,
+      s.name ASC
     LIMIT ${options.limit}
   `;
   return rows.map((row) => row.name);
 }
 
-// A skin whose listings are good for reading Steam's exchange rate off: several
-// variants priced high enough that cent rounding does not matter, and with
-// enough listings that the lowest one rarely changes between two readings.
-export async function pickCalibrationItem(): Promise<string | null> {
+// Liquid skins whose listings are well-suited for deriving Steam's exchange
+// rate when running from outside the US.
+export async function pickCalibrationItems(limit = 5): Promise<string[]> {
   const rows = await sql<{ name: string }[]>`
     SELECT s.name
     FROM skins s
     JOIN skin_variants sv ON sv.skin_id = s.id
     JOIN prices p ON p.market_hash_name = sv.market_hash_name
-    WHERE p.lowest_price_cents BETWEEN 2000 AND 100000 AND p.sell_listings >= 20
+    WHERE p.lowest_price_cents BETWEEN 2000 AND 100000
     GROUP BY s.name
-    HAVING COUNT(*) >= 4
-    ORDER BY COUNT(*) DESC, SUM(p.sell_listings) DESC
-    LIMIT 1
+    HAVING COUNT(*) >= 3
+    ORDER BY COUNT(*) DESC, SUM(COALESCE(p.sell_listings, 1)) DESC
+    LIMIT ${limit}
   `;
-  return rows[0]?.name ?? null;
+  return rows.map((row) => row.name);
 }
