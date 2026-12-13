@@ -160,34 +160,36 @@ export default function SearchBar({ showExamples = false }: { showExamples?: boo
       )}
 
       {isOpen && results.length > 0 && (
-        <ul className="absolute z-10 mt-2 max-h-[min(24rem,36dvh)] w-full overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-950 p-1 shadow-xl">
-          {results.map((skin) => (
-            <li key={skin.id}>
-              <button
-                onClick={() => handleSelect(skin)}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-violet-300/10 focus-visible:bg-violet-300/10"
-              >
-                {skin.image_url && (
-                  <img
-                    src={skin.image_url}
-                    alt=""
-                    className="w-12 h-9 object-contain flex-shrink-0"
-                  />
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm text-white">{skin.name}</div>
-                  <div
-                    className="text-xs"
-                    style={{ color: `color-mix(in srgb, ${RARITY_COLORS[skin.rarity_id] ?? '#888'}, white 30%)` }}
-                  >
-                    {skin.rarity_name}
+        <div className="absolute z-10 mt-2 w-full overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 p-1.5 shadow-xl">
+          <ul className="max-h-[min(24rem,36dvh)] overflow-y-auto overscroll-contain">
+            {results.map((skin) => (
+              <li key={skin.id}>
+                <button
+                  onClick={() => handleSelect(skin)}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-violet-300/10 focus-visible:bg-violet-300/10 focus-visible:-outline-offset-2"
+                >
+                  {skin.image_url && (
+                    <img
+                      src={skin.image_url}
+                      alt=""
+                      className="w-12 h-9 object-contain flex-shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm text-white">{skin.name}</div>
+                    <div
+                      className="text-xs"
+                      style={{ color: `color-mix(in srgb, ${RARITY_COLORS[skin.rarity_id] ?? '#888'}, white 30%)` }}
+                    >
+                      {skin.rarity_name}
+                    </div>
                   </div>
-                </div>
-                <ArrowUpRight aria-hidden className="size-4 text-zinc-400" />
-              </button>
-            </li>
-          ))}
-        </ul>
+                  <ArrowUpRight aria-hidden className="size-4 text-zinc-400" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {showExamples && (
         <div aria-label="Example searches" role="group" className={`mt-3 flex items-center justify-center text-sm ${isOpen ? 'invisible' : ''}`}>
