@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { GeistPixelSquare } from "geist/font/pixel";
-import { GeistSans } from "geist/font/sans";
 import { ChartNoAxesColumnIncreasing, ChevronsRight } from "lucide-react";
 import Link from "next/link";
 import { Analytics } from "@vercel/analytics/next";
@@ -43,9 +42,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${GeistSans.className} h-full antialiased dark`}
+      className={`${GeistPixelSquare.variable} h-full antialiased dark`}
     >
-      <body className="flex min-h-dvh flex-col bg-zinc-950 text-zinc-100">
+      <body className="flex min-h-dvh flex-col bg-zinc-950 pt-(--header-height) text-zinc-100 [--header-height:4rem] sm:[--header-height:4.5rem]">
         <div aria-hidden className="fixed inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_left,#45245c,transparent_65%)]">
           <LiquidChrome
             className="opacity-60 motion-reduce:hidden"
@@ -55,9 +54,9 @@ export default function RootLayout({
             timeScale={0.225}
           />
         </div>
-        <header className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/75 px-4 backdrop-blur-xl sm:px-8">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between sm:h-18">
-            <Link href="/" className={`${GeistPixelSquare.className} flex h-11 items-center gap-1 text-xl text-white transition-colors hover:text-violet-200 sm:text-2xl`}>
+        <header className="fixed inset-x-0 top-0 z-50 h-(--header-height) border-b border-white/10 bg-zinc-950/75 px-4 backdrop-blur-xl sm:px-8">
+          <div className="mx-auto flex h-full max-w-6xl items-center justify-between">
+            <Link href="/" className="flex h-11 items-center gap-1 text-xl text-white transition-colors hover:text-violet-200 sm:text-2xl">
               <ChevronsRight aria-hidden className="size-7 text-violet-300" strokeWidth={3} />
               SkinFast
             </Link>

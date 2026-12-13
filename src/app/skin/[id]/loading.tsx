@@ -21,7 +21,7 @@ export default function Loading() {
 
         {/* Price table */}
         <div className="overflow-x-auto">
-          <table className="price-table w-full text-sm max-sm:[&_tr>*]:px-0 max-sm:[&_th>div]:ml-0 sm:[&_tr>:first-child]:pl-0 sm:[&_tr>:last-child]:pr-0">
+          <table className="price-table w-full text-sm max-sm:[&_tr>*]:px-0 max-sm:[&_th>div]:ml-0">
             <thead>
               <tr className="border-b border-zinc-700">
                 <th className="text-left py-2 px-3 max-sm:sr-only">

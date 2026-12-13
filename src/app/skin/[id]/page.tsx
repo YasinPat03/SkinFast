@@ -221,7 +221,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
               No listing or sale prices available.
             </p>
           ) : (
-          <table className="price-table w-full text-sm sm:[&_tr>:first-child]:pl-0 sm:[&_tr>:last-child]:pr-0 max-sm:[&_tr>*]:px-0 max-sm:[&_tr>*]:text-left">
+          <table className="price-table w-full text-sm max-sm:[&_tr>*]:px-0 max-sm:[&_tr>*]:text-left">
             <thead>
               <tr className="border-b border-zinc-700">
                 <th className="text-left py-2 px-3 text-zinc-400 font-medium max-sm:sr-only">Wear</th>
