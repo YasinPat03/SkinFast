@@ -1,27 +1,16 @@
 import SearchBar from '@/components/SearchBar';
-import { ScrambleText } from "@/components/unlumen-ui/scramble-text";
+import { GeistPixelSquare } from 'geist/font/pixel';
 
 export default function Home() {
   return (
-    <div className="relative min-h-full">
-      <div className="flex flex-col flex-1 items-center justify-center min-h-[calc(100vh-120px)] px-4">
-        <div className="flex flex-col items-center gap-8 w-full max-w-2xl">
-          <div className="text-center">
-            <h1 className="text-5xl font-bold text-white tracking-tight mb-3">
-              <ScrambleText text="SkinFast" delay={400} scrambleSpeed={50}/>
-            </h1>
-            <p className="text-zinc-400 text-lg">
-              <ScrambleText text="CS2 skin prices and tradeup calculator" delay={400} scrambleSpeed={20}/>
-            </p>
-          </div>
-          <SearchBar />
-          <div className="flex gap-6 text-xs text-zinc-400">
-            <span>2000+ skins</span>
-            <span>Live Steam prices</span>
-            <span>Tradeup optimizer</span>
-          </div>
-        </div>
-      </div>
-    </div>
+    <section className="flex flex-1 flex-col items-center justify-center px-4 pt-12 pb-[max(4rem,10svh)] text-center">
+      <h1 className={`${GeistPixelSquare.className} text-[clamp(3.75rem,15vw,6.5rem)] leading-none tracking-tight text-white`}>
+        Skin<span className="text-violet-300">Fast</span>
+      </h1>
+      <p className="mt-3 mb-8 text-base text-balance text-zinc-200 sm:text-xl">
+        CS2 skin prices and tradeup calculator
+      </p>
+      <SearchBar showExamples />
+    </section>
   );
 }

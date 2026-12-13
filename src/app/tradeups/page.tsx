@@ -58,31 +58,18 @@ export default async function TradeupsPage({
   ]);
 
   return (
-    <div className="flex flex-1 flex-col items-center gap-8 px-4 py-8">
+    <div className="flex flex-1 flex-col items-center gap-6 px-4 py-6 sm:gap-8 sm:px-8 sm:py-8">
       <SearchBar />
 
       <div className="w-full max-w-6xl space-y-6">
-        <section className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
-          <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
-            <div className="space-y-2">
-              <p className="text-xs font-medium uppercase tracking-[0.24em] text-zinc-400">
-                Steam Marketplace
-              </p>
-              <h1 className="text-3xl font-semibold text-white">
-                Best Tradeup Contracts
-              </h1>
-              <p className="max-w-3xl text-sm leading-6 text-zinc-400">
-                Ranked by expected value using cached Steam Community Market prices. This leaderboard evaluates
-                identical-input contracts: 10x of the same skin for standard tradeups, or 5x for knife and glove
-                tradeups. Souvenir inputs are included (their souvenir attributes are stripped and the output is
-                always a normal item). A listing shows a wear, not a float, so each entry states the input floats
-                its figures hold for: either any float of that wear, or a narrower range within it.
-              </p>
-            </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3 text-sm text-zinc-400">
-              <div>{leaderboard.total_matches.toLocaleString()} contracts match the current filter.</div>
-              <div className="text-zinc-400">Showing the top {leaderboard.entries.length} by Expected Value.</div>
-            </div>
+        <section className="space-y-5 rounded-2xl border border-white/10 bg-zinc-950/90 p-4 sm:p-6">
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+              Best Tradeups
+            </h1>
+            <p className="text-sm leading-6 text-zinc-300">
+              Ranked by expected value before Steam fees.
+            </p>
           </div>
 
           <CostFilterForm
@@ -90,18 +77,26 @@ export default async function TradeupsPage({
             defaultMaxCost={params.maxCost}
           />
 
-          <div className="rounded-xl border border-zinc-700 bg-zinc-950/70 px-4 py-3 text-xs leading-5 text-zinc-400">
-            <span className="font-medium text-zinc-300">Pricing disclaimer:</span> input prices are the lowest active Steam
-            Community Market listing. Outcome prices are the average of the last 5 recorded Steam sales for the wear each
-            outcome lands in, not a live listing. Only contracts where every input and every possible outcome
-            currently has an active Steam listing are shown; anything unlisted is excluded rather than estimated. Where an
-            entry needs a float range narrower than its wear, the lowest listing may not qualify and items that do can cost
-            more. EV and ROI are estimates before Steam fees.
-          </div>
+          <details className="border-t border-white/10 text-sm leading-6 text-zinc-400">
+            <summary className="pt-4 font-medium text-violet-200 hover:text-white">How pricing works</summary>
+            <p className="mt-3 max-w-prose">
+              Each contract uses 10 identical skins, or 5 for knives and gloves. Souvenir inputs lose their
+              souvenir attributes and produce normal items. Steam listings show wear, not float. Check whether
+              the contract accepts any float in that wear or requires a narrower range.
+            </p>
+            <p className="mt-3 max-w-prose">
+              Costs use the lowest cached Steam listing in USD. A qualifying float may cost more.
+              Returns use the average of the last five recorded sales for each outcome’s wear.
+              Every input and outcome must have an active listing.
+            </p>
+          </details>
 
           <DataStatusNotice status={dataStatus} />
         </section>
 
+        <p className="text-sm text-zinc-200">
+          Showing <strong className="text-white">{leaderboard.entries.length}</strong> of {leaderboard.total_matches.toLocaleString()} matching contracts
+        </p>
         {leaderboard.entries.length === 0 ? (
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900/30 p-8 text-sm text-zinc-400">
             {minCostCents == null && maxCostCents == null
@@ -125,8 +120,8 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
   const topOutcomes = entry.outcomes.slice(0, 3);
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/30">
-      <div className="flex flex-col gap-5 p-5">
+    <article className="rounded-2xl border border-white/10 bg-zinc-950/90 tabular-nums">
+      <div className="flex flex-col gap-5 p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
@@ -145,18 +140,15 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
               </span>
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-3">
               {entry.input.image_url && (
                 <img
                   src={entry.input.image_url}
                   alt={`${entry.input.skin_name} CS2 skin`}
-                  className="h-20 w-28 flex-shrink-0 object-contain"
+                  className="h-14 w-16 shrink-0 object-contain sm:h-20 sm:w-28"
                 />
               )}
               <div className="space-y-1">
-                <div className="text-xs uppercase tracking-[0.24em] text-zinc-400">
-                  Input Contract
-                </div>
                 <Link
                   href={`/skin/${entry.input.skin_id}`}
                   className="block text-xl font-semibold text-white transition-colors hover:text-blue-300"
@@ -164,15 +156,12 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
                   {entry.num_inputs}x {entry.input.skin_name}
                 </Link>
                 <div className="text-sm text-zinc-400">
-                  {entry.input.weapon_name} / {entry.input.wear_name}
+                  {entry.input.wear_name}
                   {entry.input.is_souvenir && (
                     <span className="ml-2 rounded bg-yellow-500/10 px-1.5 py-0.5 text-[10px] font-medium uppercase text-yellow-300">
                       souvenir
                     </span>
                   )}
-                </div>
-                <div className="text-sm text-zinc-400">
-                  {entry.outcome_count} possible outcomes
                 </div>
                 <div className={`text-sm ${entry.input.any_float ? 'text-green-400/90' : 'text-amber-400'}`}>
                   {entry.input.any_float
@@ -183,19 +172,19 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:min-w-[360px]">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:w-96 lg:shrink-0">
             <Metric label="Total cost">
               <span className="text-white">{formatPrice(entry.total_cost_cents)}</span>
             </Metric>
-            <Metric label="Estimated return">
+            <Metric label="Return">
               <span className="text-white">{formatPrice(entry.expected_return_cents)}</span>
             </Metric>
-            <Metric label="Estimated value">
+            <Metric label="Expected value">
               <span className={evPositive ? 'text-green-400' : 'text-red-400'}>
                 {evPositive ? '+' : ''}{formatPrice(entry.ev_cents)}
               </span>
             </Metric>
-            <Metric label="Estimated ROI">
+            <Metric label="ROI">
               <span className={evPositive ? 'text-green-400' : 'text-red-400'}>
                 {entry.roi_percent > 0 ? '+' : ''}{entry.roi_percent.toFixed(2)}%
               </span>
@@ -205,14 +194,11 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs uppercase tracking-[0.24em] text-zinc-400">Top outcomes</div>
-                <div className="text-sm text-zinc-400">
-                  {entry.input.any_float ? 'Same for every float of the input wear.' : 'For the input float range shown.'}
-                </div>
               </div>
-              <div className="text-xs text-zinc-500">
+              <div className="text-xs text-zinc-400">
                 Avg of last 5 sales
               </div>
             </div>
@@ -224,7 +210,7 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
                   href={`/skin/${outcome.skin_id}`}
                   className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 transition-colors hover:border-zinc-600"
                 >
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-center gap-3 md:flex-col md:items-start">
                     {outcome.image_url && (
                       <img
                         src={outcome.image_url}
@@ -233,7 +219,7 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
                       />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium text-white">
+                      <div className="text-sm font-medium text-white">
                         {outcome.skin_name}
                       </div>
                       <div className="text-xs text-zinc-400">
@@ -287,7 +273,7 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
 
         <details className="rounded-xl border border-zinc-800 bg-zinc-950/50">
           <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-zinc-300 hover:text-white">
-            Show all outcomes
+            All outcomes ({entry.outcome_count})
           </summary>
           <div className="border-t border-zinc-800 px-4 py-3">
             <div className="space-y-2">
@@ -330,9 +316,9 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
 
 function Metric({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3">
-      <div className="text-xs uppercase tracking-[0.2em] text-zinc-400">{label}</div>
-      <div className="mt-1 text-lg font-semibold">{children}</div>
+    <div className="flex flex-col justify-between rounded-xl border border-zinc-800 bg-zinc-900 p-3">
+      <div className="text-xs text-zinc-400">{label}</div>
+      <div className="mt-1 text-base font-semibold sm:text-lg">{children}</div>
     </div>
   );
 }

@@ -24,10 +24,11 @@ export default function CostFilterForm({
     maxVal < minVal;
 
   return (
-    <form className="grid items-end gap-4 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 md:grid-cols-[1fr_1fr_auto]">
+    <form className="grid grid-cols-2 items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
       <div className="space-y-2 text-sm">
-        <label className="text-zinc-400">Minimum total contract cost</label>
+        <label htmlFor="minCost" className="block text-zinc-300">Min cost ($)</label>
         <Input
+          id="minCost"
           name="minCost"
           type="number"
           min="0"
@@ -35,13 +36,14 @@ export default function CostFilterForm({
           value={minCost}
           onChange={(e) => setMinCost(e.target.value)}
           placeholder="0.00"
-          className="h-9 border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="h-11 border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-400 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
       </div>
 
       <div className="space-y-2 text-sm">
-        <label className="text-zinc-400">Maximum total contract cost</label>
+        <label htmlFor="maxCost" className="block text-zinc-300">Max cost ($)</label>
         <Input
+          id="maxCost"
           name="maxCost"
           type="number"
           min="0"
@@ -50,25 +52,32 @@ export default function CostFilterForm({
           onChange={(e) => setMaxCost(e.target.value)}
           placeholder="Any"
           aria-invalid={maxInvalid || undefined}
-          className="h-9 border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          aria-describedby={maxInvalid ? "rangeError" : undefined}
+          className="h-11 border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-400 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
       </div>
 
-      <div className="flex gap-3">
+      <div className="col-span-2 flex gap-3 md:col-span-1">
         <button
           type="submit"
           disabled={maxInvalid}
-          className="h-9 cursor-pointer rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="primary-action flex-1 whitespace-nowrap"
         >
           Apply Filter
         </button>
         <Link
           href="/tradeups"
-          className="h-9 rounded-lg border border-zinc-700 px-4 text-sm font-medium leading-[36px] text-zinc-300 transition-colors hover:border-zinc-500 hover:text-white"
+          onClick={() => { setMinCost(""); setMaxCost(""); }}
+          className="secondary-action"
         >
           Reset
         </Link>
       </div>
+      {maxInvalid && (
+        <p role="alert" id="rangeError" className="col-span-full text-sm text-red-300">
+          Maximum cost must be at least the minimum cost.
+        </p>
+      )}
     </form>
   );
 }

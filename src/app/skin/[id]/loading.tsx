@@ -2,17 +2,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
-    <div className="flex flex-col flex-1 items-center px-4 py-8 gap-8">
+    <div className="flex flex-col flex-1 items-center px-4 py-6 gap-6 sm:gap-8 sm:px-8 sm:py-8">
       {/* SearchBar placeholder */}
-      <Skeleton className="w-full max-w-2xl h-12 rounded-lg" />
+      <Skeleton className="w-full max-w-2xl h-14 rounded-2xl" />
 
-      <div className="w-full max-w-4xl rounded-xl border border-zinc-700/50 bg-zinc-900/60 backdrop-blur-sm p-6 sm:p-8">
+      <div className="w-full max-w-4xl rounded-2xl border border-white/10 bg-zinc-950/90 p-4 tabular-nums sm:p-8">
 
         {/* Skin header */}
-        <div className="flex flex-col sm:flex-row items-center gap-6 mb-8">
+        <div className="flex flex-col sm:flex-row items-center gap-3 mb-6 text-center sm:gap-6 sm:text-left">
           <Skeleton className="w-48 h-36 flex-shrink-0 rounded" />
           <div className="space-y-3 w-full">
-            <Skeleton className="h-7 w-64" />
+            <Skeleton className="h-7 w-64 max-w-full" />
             <Skeleton className="h-4 w-28" />
             <Skeleton className="h-4 w-44" />
             <Skeleton className="h-3 w-32 mt-1" />
@@ -22,7 +22,7 @@ export default function Loading() {
 
         {/* Price table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm max-sm:[&_th]:px-1 max-sm:[&_td]:px-1 [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0">
             <thead>
               <tr className="border-b border-zinc-700">
                 <th className="text-left py-2 px-3">

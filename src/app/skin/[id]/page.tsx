@@ -10,7 +10,6 @@ import SearchBar from '@/components/SearchBar';
 import TradeupResults from '@/components/TradeupResults';
 import PriceRefreshButton from '@/components/PriceRefreshButton';
 import FallbackPrice from '@/components/FallbackPrice';
-import { ScrambleText } from "@/components/unlumen-ui/scramble-text";
 
 const RARITY_COLORS: Record<string, string> = {
   rarity_common_weapon: '#b0c3d9',
@@ -177,16 +176,16 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
   };
 
   return (
-    <div className="flex flex-col flex-1 items-center px-4 py-8 gap-8">
+    <div className="flex flex-col flex-1 items-center px-4 py-6 gap-6 sm:gap-8 sm:px-8 sm:py-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <SearchBar />
 
-      <div className="w-full max-w-4xl rounded-xl border border-zinc-700/50 bg-zinc-900/60 backdrop-blur-sm p-6 sm:p-8">
+      <div className="w-full max-w-4xl rounded-2xl border border-white/10 bg-zinc-950/90 p-4 tabular-nums sm:p-8">
         {/* Skin header */}
-        <div className="flex flex-col sm:flex-row items-center gap-6 mb-8">
+        <div className="flex flex-col sm:flex-row items-center gap-3 mb-6 text-center sm:gap-6 sm:text-left">
           {skin.image_url && (
             <img
               src={skin.image_url}
@@ -195,8 +194,8 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
             />
           )}
           <div>
-            <h1 className="text-2xl font-bold text-white"><ScrambleText text={skin.name}/></h1>
-            <p className="text-sm mt-1" style={{ color: rarityColor }}>
+            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{skin.name}</h1>
+            <p className="text-sm mt-1" style={{ color: `color-mix(in srgb, ${rarityColor}, white 30%)` }}>
               {skin.rarity_name}
             </p>
             <p className="text-zinc-400 text-sm mt-1">
@@ -213,7 +212,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
 
         {/* Price table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm max-sm:[&_th]:px-1 max-sm:[&_td]:px-1 [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0">
             <thead>
               <tr className="border-b border-zinc-700">
                 <th className="text-left py-2 px-3 text-zinc-400 font-medium">Wear</th>
@@ -345,7 +344,7 @@ function PriceCell({
     <div>
       {hasListing ? (
         <div className="text-white font-medium">
-          <ScrambleText text={formatPrice(variant.lowest_price_cents)} scrambleSpeed={20}delay={400} />
+          {formatPrice(variant.lowest_price_cents)}
         </div>
       ) : hasLastSold ? (
         <div className="font-medium">
@@ -363,7 +362,7 @@ function PriceCell({
       ) : (
         <div className="text-zinc-500">-</div>
       )}
-      <div className="text-xs mt-0.5 space-x-1">
+      <div className="mt-0.5 flex flex-col text-xs sm:block sm:space-x-1">
         {hasLastSold && !hasListing && (
           <span className="text-zinc-400">
             {lastSoldLabel}{saleDate ? ` · ${saleDate}` : ''}
@@ -371,12 +370,12 @@ function PriceCell({
         )}
         {hasLastSold && hasListing && (
           <span className="text-zinc-400" title={saleDate ? `${lastSoldLabel}, most recent ${saleDate}` : lastSoldLabel}>
-            Last sold: <ScrambleText text={formatPrice(lastSoldCents)} scrambleSpeed={20}delay={400}/>
+            Last sold: {formatPrice(lastSoldCents)}
           </span>
         )}
         {hasListing && variant.sell_listings != null && variant.sell_listings > 0 && (
           <span className="text-zinc-400">
-            {hasLastSold ? '/ ' : ''}{variant.sell_listings} listed
+            {hasLastSold && <span className="hidden sm:inline">/ </span>}{variant.sell_listings} listed
           </span>
         )}
         {!hasListing && !hasLastSold && variant.updated_at != null && (
@@ -406,7 +405,7 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
       ) : (
         <div>
           {/* Eligibility info */}
-          <div className="flex flex-wrap gap-4 text-sm mb-4">
+          <div className="flex flex-wrap gap-2 text-sm mb-4">
             <div className="bg-zinc-800/50 rounded px-3 py-2 border border-zinc-700">
               <span className="text-zinc-400">Input rarity: </span>
               <span className="text-white">{tradeup.input_rarity_name}</span>

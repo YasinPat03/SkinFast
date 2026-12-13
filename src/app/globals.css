@@ -145,5 +145,25 @@
   }
   html {
     @apply font-sans;
+    scroll-padding-top: 5rem;
+  }
+  button:not(:disabled), summary {
+    cursor: pointer;
+  }
+  :is(a, button, summary):focus-visible {
+    outline: 2px solid var(--color-violet-300);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .primary-action, .secondary-action {
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .primary-action {
+    @apply bg-violet-300 text-violet-950 enabled:hover:bg-violet-200;
+  }
+  .secondary-action {
+    @apply border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-violet-300/60 hover:text-white;
   }
 }

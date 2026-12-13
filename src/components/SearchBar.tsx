@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowUpRight, LoaderCircle, Search, X } from 'lucide-react';
 
 interface SearchResult {
   id: string;
@@ -24,7 +25,7 @@ const RARITY_COLORS: Record<string, string> = {
   rarity_contraband: '#e4ae39',
 };
 
-export default function SearchBar() {
+export default function SearchBar({ showExamples = false }: { showExamples?: boolean }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -32,7 +33,19 @@ export default function SearchBar() {
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey ||
+          document.activeElement?.matches('input, textarea, select, [contenteditable]')) return;
+      event.preventDefault();
+      inputRef.current?.focus();
+    }
+    document.addEventListener('keydown', focusSearch);
+    return () => document.removeEventListener('keydown', focusSearch);
+  }, []);
 
   useEffect(() => {
     if (query.trim().length < 2) {
@@ -96,32 +109,50 @@ export default function SearchBar() {
   }
 
   return (
-    <div ref={containerRef} className="relative z-50 w-full max-w-2xl">
-      <input
-        type="text"
-        value={query}
-        onChange={(e) => handleQueryChange(e.target.value)}
-        onFocus={() => query.trim().length >= 2 && setIsOpen(true)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setIsOpen(false);
-          if (e.key === 'Enter' && isOpen && !isLoading && results[0]) {
-            e.preventDefault();
-            handleSelect(results[0]);
-          }
-        }}
-        aria-label="Search skins"
-        placeholder="Search for a skin... (e.g. AK-47 Redline)"
-        className="w-full px-4 py-3 rounded-lg bg-zinc-800 border border-zinc-700 text-white placeholder-zinc-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-      />
-      {isLoading && (
-        <div role="status" className="absolute right-3 top-3.5 text-zinc-400 text-sm">Searching...</div>
-      )}
+    <div ref={containerRef} className="relative z-40 w-full max-w-2xl"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}
+    >
+      <div className={`flex items-center gap-3 rounded-2xl border border-violet-200/30 bg-zinc-950/85 pr-2 pl-5 shadow-xl backdrop-blur-xl transition focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-400/15 ${showExamples ? 'h-16 sm:h-18' : 'h-14'}`}>
+        <Search aria-hidden className="size-5 shrink-0 text-violet-300" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={query}
+          onChange={(e) => handleQueryChange(e.target.value)}
+          onFocus={() => query.trim().length >= 2 && setIsOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setIsOpen(false);
+            if (e.key === 'Enter' && isOpen && !isLoading && results[0]) {
+              e.preventDefault();
+              handleSelect(results[0]);
+            }
+          }}
+          aria-label="Search skins"
+          placeholder="Search for a skin…"
+          className="h-full min-w-0 flex-1 text-base text-white outline-none placeholder:text-zinc-400 sm:text-lg"
+          />
+        {isLoading ? (
+          <span role="status" className="grid size-11 place-items-center text-violet-300">
+            <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" />
+            <span className="sr-only">Searching…</span>
+          </span>
+        ) : query ? (
+          <button aria-label="Clear search" className="grid size-11 place-items-center rounded-xl text-zinc-300 hover:bg-white/10"
+            onClick={() => { inputRef.current?.focus(); handleQueryChange(''); }}>
+            <X className="size-5" />
+          </button>
+        ) : (
+          <kbd className="mr-3 hidden size-7 place-items-center rounded-md border border-white/15 bg-white/5 text-sm text-zinc-300 sm:grid">/</kbd>
+        )}
+      </div>
 
       {isOpen && !isLoading && results.length === 0 && (
         <div role="status" className="absolute w-full mt-1 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-3 text-sm text-zinc-300 shadow-xl">
           {error ?? 'No skins found. Try a different name.'}
           {error && (
-            <button type="button" onClick={retrySearch} className="ml-2 text-blue-300 hover:text-blue-200 underline">
+            <button type="button" onClick={retrySearch} className="ml-2 text-violet-300 hover:text-violet-200 underline">
               Retry
             </button>
           )}
@@ -129,33 +160,44 @@ export default function SearchBar() {
       )}
 
       {isOpen && results.length > 0 && (
-        <ul className="absolute z-50 w-full mt-1 bg-zinc-800 border border-zinc-700 rounded-lg shadow-xl max-h-96 overflow-y-auto">
+        <ul className="absolute z-10 mt-2 max-h-[min(24rem,36dvh)] w-full overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-950 p-1 shadow-xl">
           {results.map((skin) => (
             <li key={skin.id}>
               <button
                 onClick={() => handleSelect(skin)}
-                className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-zinc-700 transition-colors text-left"
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-violet-300/10 focus-visible:bg-violet-300/10"
               >
                 {skin.image_url && (
                   <img
                     src={skin.image_url}
-                    alt={skin.name}
+                    alt=""
                     className="w-12 h-9 object-contain flex-shrink-0"
                   />
                 )}
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm text-white truncate">{skin.name}</div>
+                  <div className="text-sm text-white">{skin.name}</div>
                   <div
                     className="text-xs"
-                    style={{ color: RARITY_COLORS[skin.rarity_id] ?? '#888' }}
+                    style={{ color: `color-mix(in srgb, ${RARITY_COLORS[skin.rarity_id] ?? '#888'}, white 30%)` }}
                   >
                     {skin.rarity_name}
                   </div>
                 </div>
+                <ArrowUpRight aria-hidden className="size-4 text-zinc-400" />
               </button>
             </li>
           ))}
         </ul>
+      )}
+      {showExamples && (
+        <div aria-label="Example searches" role="group" className={`mt-3 flex items-center justify-center text-sm ${isOpen ? 'invisible' : ''}`}>
+          {['Redline', 'Doppler', 'Fade'].map((example) => (
+            <button key={example} className="min-h-11 rounded-lg px-4 text-zinc-200 underline decoration-violet-200/40 underline-offset-4 transition-colors hover:text-white hover:decoration-white"
+              onClick={() => { inputRef.current?.focus(); handleQueryChange(example); }}>
+              {example}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

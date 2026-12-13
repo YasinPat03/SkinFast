@@ -75,21 +75,21 @@ export default function PriceRefreshButton({
     <button
       type="button"
       onClick={handleRefresh}
-      className="text-blue-400 hover:text-blue-300 underline"
+      className="min-h-10 shrink-0 font-medium text-violet-300 underline underline-offset-4 hover:text-violet-100"
     >
       Try again
     </button>
   );
 
   return (
-    <div className="flex items-center gap-2 text-xs">
+    <div role="status" className="mt-2 flex flex-wrap items-center justify-center gap-x-3 text-sm sm:justify-start">
       {status === 'idle' && (
         <>
           <span className="text-yellow-500">Prices may be outdated</span>
           <button
             type="button"
             onClick={handleRefresh}
-            className="text-blue-400 hover:text-blue-300 underline"
+            className="min-h-10 shrink-0 font-medium text-violet-300 underline underline-offset-4 hover:text-violet-100"
           >
             Refresh now
           </button>
