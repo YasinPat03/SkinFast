@@ -209,18 +209,17 @@ export default function TradeupResults({
         </p>
       </details>
 
-      {!targetWearListed && (
+      {!targetWearListed && !error && (
         <div className="mb-4 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
           <span className="font-medium">
             No active Steam listing for {describeVariant(skinName, wear, isStatTrak)}.
           </span>{' '}
-          There is no live listed price for this target, so its outcome value relies on past sales only and the prices,
-          EV, and cost-per-hit shown may be skewed.
+          Estimates based on past sales alone may be unreliable.
         </div>
       )}
 
       {error && (
-        <div className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded px-3 py-2 mb-4">
+        <div role="alert" className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded px-3 py-2 mb-4">
           {error}
         </div>
       )}

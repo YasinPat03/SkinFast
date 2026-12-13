@@ -183,7 +183,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
       />
       <SearchBar />
 
-      <div className="w-full max-w-4xl rounded-2xl border border-white/10 bg-zinc-950/90 p-4 tabular-nums sm:p-8">
+      <div className="w-full max-w-6xl rounded-2xl border border-white/10 bg-zinc-950/90 p-4 tabular-nums sm:p-6">
         {/* Skin header */}
         <div className="flex flex-col sm:flex-row items-center gap-3 mb-6 text-center sm:gap-6 sm:text-left">
           {skin.image_url && (
@@ -212,6 +212,11 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
 
         {/* Price table */}
         <div className="overflow-x-auto">
+          {!variants.some(v => v.lowest_price_cents != null || v.last_sold_avg_cents != null) ? (
+            <p className="border-y border-white/10 py-4 text-sm text-zinc-300">
+              No listing or sale prices available.
+            </p>
+          ) : (
           <table className="w-full text-sm max-sm:[&_th]:px-1 max-sm:[&_td]:px-1 [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0">
             <thead>
               <tr className="border-b border-zinc-700">
@@ -270,6 +275,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
                 })}
             </tbody>
           </table>
+          )}
         </div>
 
         {/* Collections */}

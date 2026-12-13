@@ -4,9 +4,9 @@ export default function Loading() {
   return (
     <div className="flex flex-col flex-1 items-center px-4 py-6 gap-6 sm:gap-8 sm:px-8 sm:py-8">
       {/* SearchBar placeholder */}
-      <Skeleton className="w-full max-w-2xl h-14 rounded-2xl" />
+      <Skeleton className="w-full max-w-6xl h-14 rounded-2xl" />
 
-      <div className="w-full max-w-4xl rounded-2xl border border-white/10 bg-zinc-950/90 p-4 tabular-nums sm:p-8">
+      <div className="w-full max-w-6xl rounded-2xl border border-white/10 bg-zinc-950/90 p-4 tabular-nums sm:p-6">
 
         {/* Skin header */}
         <div className="flex flex-col sm:flex-row items-center gap-3 mb-6 text-center sm:gap-6 sm:text-left">

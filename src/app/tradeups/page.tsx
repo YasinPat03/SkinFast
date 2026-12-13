@@ -94,17 +94,17 @@ export default async function TradeupsPage({
           <DataStatusNotice status={dataStatus} />
         </section>
 
-        <p className="text-sm text-zinc-200">
-          Showing <strong className="text-white">{leaderboard.entries.length}</strong> of {leaderboard.total_matches.toLocaleString()} matching contracts
-        </p>
         {leaderboard.entries.length === 0 ? (
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/30 p-8 text-sm text-zinc-400">
+          <div className="rounded-2xl border border-white/10 bg-zinc-950/90 p-4 text-sm text-zinc-300 sm:p-6">
             {minCostCents == null && maxCostCents == null
-              ? 'No contract currently has an active listing and a recorded sale price for every possible outcome.'
-              : 'No tradeups matched this contract-cost range.'}
+              ? 'No contracts have complete pricing yet.'
+              : 'No tradeups match this cost range.'}
           </div>
         ) : (
           <div className="space-y-4">
+            <p className="text-sm text-zinc-200">
+              {leaderboard.entries.length} of {leaderboard.total_matches.toLocaleString()} contracts
+            </p>
             {leaderboard.entries.map((entry, index) => (
               <TradeupCard key={entry.id} entry={entry} rank={index + 1} />
             ))}

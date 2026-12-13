@@ -109,7 +109,7 @@ export default function SearchBar({ showExamples = false }: { showExamples?: boo
   }
 
   return (
-    <div ref={containerRef} className="relative z-40 w-full max-w-2xl"
+    <div ref={containerRef} className={`relative z-40 w-full ${showExamples ? 'max-w-2xl' : 'max-w-6xl'}`}
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
       }}
@@ -132,7 +132,7 @@ export default function SearchBar({ showExamples = false }: { showExamples?: boo
           aria-label="Search skins"
           placeholder="Search for a skin…"
           className="h-full min-w-0 flex-1 text-base text-white outline-none placeholder:text-zinc-400 sm:text-lg"
-          />
+        />
         {isLoading ? (
           <span role="status" className="grid size-11 place-items-center text-violet-300">
             <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" />
