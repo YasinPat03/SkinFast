@@ -51,7 +51,7 @@ export default function RootLayout({
             className="opacity-60 motion-reduce:hidden"
             color="#a171c1"
             color2="#4A4A4A"
-            speed={0.35}
+            speed={0.28}
             timeScale={0.225}
           />
         </div>

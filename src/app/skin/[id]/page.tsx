@@ -7,6 +7,7 @@ import { getTradeupEligibility } from '@/lib/tradeup';
 import { notFound } from 'next/navigation';
 import DataStatusNotice from '@/components/DataStatusNotice';
 import SearchBar from '@/components/SearchBar';
+import { ScrambleText } from '@/components/ScrambleText';
 import TradeupResults from '@/components/TradeupResults';
 import PriceRefreshButton from '@/components/PriceRefreshButton';
 import FallbackPrice from '@/components/FallbackPrice';
@@ -195,7 +196,9 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
             />
           )}
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{skin.name}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+              <ScrambleText text={skin.name} speed={35} />
+            </h1>
             <p className="text-sm mt-1" style={{ color: `color-mix(in srgb, ${rarityColor}, white 30%)` }}>
               {skin.rarity_name}
             </p>
@@ -351,7 +354,7 @@ function PriceCell({
     <div>
       {hasListing ? (
         <div className="text-white font-medium">
-          {formatPrice(variant.lowest_price_cents)}
+          <ScrambleText text={formatPrice(variant.lowest_price_cents)} />
         </div>
       ) : hasLastSold ? (
         <div className="font-medium">
@@ -377,7 +380,7 @@ function PriceCell({
         )}
         {hasLastSold && hasListing && (
           <span className="text-zinc-400" title={saleDate ? `${lastSoldLabel}, most recent ${saleDate}` : lastSoldLabel}>
-            Last sold: <span className="max-sm:block">{formatPrice(lastSoldCents)}</span>
+            Last sold: <span className="max-sm:block"><ScrambleText text={formatPrice(lastSoldCents)} /></span>
           </span>
         )}
         {hasListing && variant.sell_listings != null && variant.sell_listings > 0 && (

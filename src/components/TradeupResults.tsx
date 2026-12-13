@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ScrambleText } from './ScrambleText';
 import {
   Select,
   SelectContent,
@@ -416,10 +417,10 @@ function TradeupCard({
             {lands ? (
               <>
                 <span className="text-white font-medium">
-                  {formatPrice(workingCombo.cost_per_attempt_cents)} per hit
+                  <ScrambleText text={`${formatPrice(workingCombo.cost_per_attempt_cents)} per hit`} />
                 </span>
                 <span className="text-zinc-400 text-sm ml-2">
-                  {(workingCombo.probability * 100).toFixed(1)}% chance
+                  <ScrambleText text={`${(workingCombo.probability * 100).toFixed(1)}%`} /> chance
                 </span>
                 {workingCombo.requires_specific_floats && (
                   <span className="ml-2 text-[10px] uppercase bg-amber-500/15 text-amber-400 px-1.5 py-0.5 rounded align-middle">
@@ -430,10 +431,10 @@ function TradeupCard({
             ) : (
               <>
                 <span className="text-amber-400 font-medium">
-                  {targetExpectedWear}, not {targetWear}
+                  <ScrambleText text={`${targetExpectedWear}, not ${targetWear}`} />
                 </span>
                 <span className="text-zinc-400 text-sm ml-2">
-                  {(workingCombo.target_skin_probability * 100).toFixed(1)}% skin chance
+                  <ScrambleText text={`${(workingCombo.target_skin_probability * 100).toFixed(1)}%`} /> skin chance
                 </span>
               </>
             )}
@@ -445,7 +446,7 @@ function TradeupCard({
             onMouseEnter={() => (evSkewed || evVaries) && setShowEvTooltip(true)}
             onMouseLeave={() => setShowEvTooltip(false)}
           >
-            EV: {formatSigned(workingCombo.ev_cents)}
+            EV: <ScrambleText text={formatSigned(workingCombo.ev_cents)} />
             {evSkewed && <span className="text-red-400">*</span>}
             {showEvTooltip && (
               <span className="absolute top-full right-0 mt-2 w-max max-w-xs px-3 py-2 text-xs text-zinc-200 bg-zinc-900 border border-zinc-600 rounded-lg shadow-lg z-50 font-normal text-left pointer-events-none">
@@ -479,7 +480,7 @@ function TradeupCard({
           )}
           <div className="mt-3">
             <h4 className="text-xs uppercase tracking-wider text-zinc-400 mb-2">
-              Inputs - {formatPrice(workingCombo.total_cost_cents)} total
+              Inputs - <ScrambleText text={formatPrice(workingCombo.total_cost_cents)} /> total
             </h4>
             <div className="space-y-1.5">
               {workingCombo.inputs.map((input, index) => (
@@ -488,9 +489,9 @@ function TradeupCard({
                     <img src={input.image_url} alt={input.skin_name} className="w-10 h-7 object-contain flex-shrink-0" />
                   )}
                   <span className="text-zinc-300">
-                    {`${input.quantity}x ${withStatTrak(input.skin_name, isStatTrak)}`}
+                    <ScrambleText text={`${input.quantity}x ${withStatTrak(input.skin_name, isStatTrak)}`} />
                   </span>
-                  <span className="text-zinc-400 text-xs">({input.wear_name})</span>
+                  <span className="text-zinc-400 text-xs">(<ScrambleText text={input.wear_name} />)</span>
                   {input.is_souvenir && (
                     <span className="text-[10px] uppercase bg-yellow-500/20 text-yellow-400 px-1.5 py-0.5 rounded">
                       souvenir
@@ -506,7 +507,7 @@ function TradeupCard({
                     </span>
                   )}
                   <span className="ml-auto text-zinc-400">
-                    {`${formatPrice(input.price_cents)} ea`}
+                    <ScrambleText text={`${formatPrice(input.price_cents)} ea`} />
                   </span>
                 </div>
               ))}
@@ -642,10 +643,10 @@ function OutcomeRow({ outcome, isStatTrak }: { outcome: TradeupOutcomeEvaluation
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={outcome.is_target ? 'text-green-400 font-medium' : 'text-zinc-300'}>
-            {withStatTrak(outcome.skin_name, isStatTrak)}
+            <ScrambleText text={withStatTrak(outcome.skin_name, isStatTrak)} />
           </span>
           <span className="text-[10px] text-zinc-300 px-1.5 py-0.5 rounded bg-zinc-700/50">
-            {outcome.expected_wear}
+            <ScrambleText text={outcome.expected_wear} />
           </span>
           {otherWears.length > 0 && (
             <span
@@ -692,7 +693,7 @@ function OutcomeRow({ outcome, isStatTrak }: { outcome: TradeupOutcomeEvaluation
             />
           </div>
           <span className="text-xs text-zinc-400 w-12 text-right">
-            {`${(outcome.probability * 100).toFixed(1)}%`}
+            <ScrambleText text={`${(outcome.probability * 100).toFixed(1)}%`} />
           </span>
           <span className="text-xs text-zinc-400 w-16 text-right">
             {outcome.expected_wear === 'Vanilla' ? '' : outcome.expected_float.toFixed(4)}
@@ -700,7 +701,7 @@ function OutcomeRow({ outcome, isStatTrak }: { outcome: TradeupOutcomeEvaluation
         </div>
       </div>
       <span className="ml-auto flex-shrink-0 text-zinc-400">
-        {formatPrice(outcome.price_cents)}
+        <ScrambleText text={formatPrice(outcome.price_cents)} />
       </span>
     </div>
   );
