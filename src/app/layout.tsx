@@ -70,12 +70,6 @@ export default function RootLayout({
         </header>
         <main className="flex flex-1 flex-col">{children}</main>
         <Analytics />
-        <footer className="border-t border-white/10 bg-zinc-950/75 px-4 py-5 text-xs leading-5 text-zinc-400 backdrop-blur-xl sm:px-8">
-          <div className="mx-auto flex max-w-6xl flex-col items-center sm:flex-row sm:justify-between">
-            <span>Prices from Steam Community Market</span>
-            <span>Not affiliated with Valve</span>
-          </div>
-        </footer>
       </body>
     </html>
   );
