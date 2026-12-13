@@ -11,21 +11,20 @@ export default function Loading() {
         {/* Skin header */}
         <div className="flex flex-col sm:flex-row items-center gap-3 mb-6 text-center sm:gap-6 sm:text-left">
           <Skeleton className="w-48 h-36 flex-shrink-0 rounded" />
-          <div className="space-y-3 w-full">
-            <Skeleton className="h-7 w-64 max-w-full" />
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-4 w-44" />
-            <Skeleton className="h-3 w-32 mt-1" />
-            <Skeleton className="h-8 w-36 mt-1" />
+          <div className="flex w-full flex-col items-center gap-2 sm:items-start">
+            <Skeleton className="h-8 w-52 max-w-full" />
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-24" />
           </div>
         </div>
 
         {/* Price table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm max-sm:[&_th]:px-1 max-sm:[&_td]:px-1 [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0">
+          <table className="price-table w-full text-sm max-sm:[&_tr>*]:px-0 max-sm:[&_th>div]:ml-0 sm:[&_tr>:first-child]:pl-0 sm:[&_tr>:last-child]:pr-0">
             <thead>
               <tr className="border-b border-zinc-700">
-                <th className="text-left py-2 px-3">
+                <th className="text-left py-2 px-3 max-sm:sr-only">
                   <Skeleton className="h-4 w-10" />
                 </th>
                 <th className="text-right py-2 px-3">
@@ -39,21 +38,18 @@ export default function Loading() {
             <tbody>
               {Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="border-b border-zinc-800">
-                  <td className="py-3 px-3">
+                  <th className="py-3 px-3 max-sm:pb-0">
                     <Skeleton className="h-4 w-24" />
-                  </td>
-                  <td className="py-3 px-3">
-                    <div className="flex flex-col items-end gap-1.5">
-                      <Skeleton className="h-4 w-16" />
-                      <Skeleton className="h-3 w-24" />
-                    </div>
-                  </td>
-                  <td className="py-3 px-3">
-                    <div className="flex flex-col items-end gap-1.5">
-                      <Skeleton className="h-4 w-16" />
-                      <Skeleton className="h-3 w-24" />
-                    </div>
-                  </td>
+                  </th>
+                  {[0, 1].map(column => (
+                    <td key={column} className="py-3 px-3">
+                      <div className="flex flex-col gap-1.5 sm:items-end">
+                        <Skeleton className="h-4 w-16" />
+                        <Skeleton className="h-3 w-24" />
+                        <Skeleton className="h-3 w-14 sm:hidden" />
+                      </div>
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
