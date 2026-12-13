@@ -157,6 +157,23 @@
 }
 
 @layer components {
+  /* Give each wear its own line, keeping price columns aligned under their headings. */
+  @media (width < 40rem) {
+    .price-table, .price-table thead, .price-table tbody {
+      display: block;
+    }
+    .price-table tr {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .price-table tbody th {
+      width: 100%;
+    }
+    .price-table tr > :not(:first-child) {
+      flex: 1 1 0;
+    }
+  }
+
   .primary-action, .secondary-action {
     @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }

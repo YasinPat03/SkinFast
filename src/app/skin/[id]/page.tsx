@@ -105,6 +105,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
   // Determine which columns to show
   const hasStatTrak = skin.has_stattrak;
   const hasSouvenir = skin.has_souvenir;
+  const hasPrices = variants.some(v => v.lowest_price_cents != null || v.last_sold_avg_cents != null);
 
   // Build a lookup: wear -> variant for each type
   function getVariantByWear(list: VariantRow[], wear: string): VariantRow | undefined {
@@ -206,21 +207,21 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
                 Prices updated: {timeAgo(oldestUpdate)}
               </p>
             )}
-            <PriceRefreshButton key={id} skinId={id} isStale={hasStalePrice} />
+            <PriceRefreshButton key={id} skinId={id} isStale={hasStalePrice} hasPrices={hasPrices} />
           </div>
         </div>
 
         {/* Price table */}
         <div className="overflow-x-auto">
-          {!variants.some(v => v.lowest_price_cents != null || v.last_sold_avg_cents != null) ? (
+          {!hasPrices ? (
             <p className="border-y border-white/10 py-4 text-sm text-zinc-300">
               No listing or sale prices available.
             </p>
           ) : (
-          <table className="w-full text-sm max-sm:[&_th]:px-1 max-sm:[&_td]:px-1 [&_tr>:first-child]:pl-0 [&_tr>:last-child]:pr-0">
+          <table className="price-table w-full text-sm sm:[&_tr>:first-child]:pl-0 sm:[&_tr>:last-child]:pr-0 max-sm:[&_tr>*]:px-0 max-sm:[&_tr>*]:text-left">
             <thead>
               <tr className="border-b border-zinc-700">
-                <th className="text-left py-2 px-3 text-zinc-400 font-medium">Wear</th>
+                <th className="text-left py-2 px-3 text-zinc-400 font-medium max-sm:sr-only">Wear</th>
                 <th className="text-right py-2 px-3 text-zinc-400 font-medium">Normal</th>
                 {hasStatTrak && (
                   <th className="text-right py-2 px-3 text-orange-400 font-medium">StatTrak</th>
@@ -244,7 +245,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
 
                   return (
                     <tr key={wear} className="border-b border-zinc-800 hover:bg-zinc-800/50">
-                      <td className="py-3 px-3 text-zinc-300">{wear}</td>
+                      <th scope="row" className="py-3 px-3 text-left font-medium text-zinc-300 max-sm:pb-0">{wear}</th>
                       <td className="py-3 px-3 text-right">
                         {normal ? (
                           <PriceCell variant={normal} tooltipPlacement={tooltipPlacement} />
@@ -376,7 +377,7 @@ function PriceCell({
         )}
         {hasLastSold && hasListing && (
           <span className="text-zinc-400" title={saleDate ? `${lastSoldLabel}, most recent ${saleDate}` : lastSoldLabel}>
-            Last sold: {formatPrice(lastSoldCents)}
+            Last sold: <span className="max-sm:block">{formatPrice(lastSoldCents)}</span>
           </span>
         )}
         {hasListing && variant.sell_listings != null && variant.sell_listings > 0 && (

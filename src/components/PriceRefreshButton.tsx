@@ -22,9 +22,11 @@ function asStringArray(value: unknown): string[] {
 export default function PriceRefreshButton({
   skinId,
   isStale,
+  hasPrices,
 }: {
   skinId: string;
   isStale: boolean;
+  hasPrices: boolean;
 }) {
   const [status, setStatus] = useState<Status>('idle');
   const router = useRouter();
@@ -85,7 +87,7 @@ export default function PriceRefreshButton({
     <div role="status" className="mt-2 flex min-h-11 flex-wrap items-center justify-center gap-x-3 text-sm sm:justify-start">
       {status === 'idle' && (
         <>
-          <span className="text-yellow-500">Prices may be stale</span>
+          {hasPrices && <span className="text-yellow-500">Prices may be stale</span>}
           <button
             type="button"
             onClick={handleRefresh}
@@ -98,7 +100,7 @@ export default function PriceRefreshButton({
       {status === 'loading' && <span className="text-yellow-500">Updating prices...</span>}
       {status === 'updated' && <span className="text-green-400">Prices updated</span>}
       {status === 'no_listings' && (
-        <span className="text-zinc-400">No active Steam listings found right now</span>
+        <span className="text-zinc-400">{hasPrices ? 'No active Steam listings' : 'Checked just now'}</span>
       )}
       {status === 'rate_limited' && (
         <>
