@@ -200,11 +200,11 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
               {skin.rarity_name}
             </p>
             <p className="text-zinc-400 text-sm mt-1">
-              Float range: {skin.min_float.toFixed(2)} - {skin.max_float.toFixed(2)}
+              Float: {skin.min_float.toFixed(2)}–{skin.max_float.toFixed(2)}
             </p>
             {oldestUpdate && (
               <p className="text-zinc-400 text-xs mt-2">
-                Prices updated: {timeAgo(oldestUpdate)}
+                Updated {timeAgo(oldestUpdate)}
               </p>
             )}
             <PriceRefreshButton key={id} skinId={id} isStale={hasStalePrice} hasPrices={hasPrices} />
@@ -302,7 +302,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
         {/* Cases */}
         {crates.length > 0 && (
           <div className="mt-6">
-            <h2 className="text-lg font-semibold text-white mb-3">Found in {crates.length} case{crates.length !== 1 ? 's' : ''}</h2>
+            <h2 className="text-lg font-semibold text-white mb-3">Cases</h2>
             <div className="flex flex-wrap gap-3">
               {crates.map((crate) => (
                 <div
@@ -403,7 +403,7 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
 }) {
   return (
     <div className="mt-8 border-t border-zinc-700 pt-8">
-      <h2 className="text-lg font-semibold text-white mb-4">Tradeup Contract</h2>
+      <h2 className="text-lg font-semibold text-white mb-4">Tradeups</h2>
 
       {!tradeup.eligible ? (
         <div className="text-zinc-400 text-sm bg-zinc-800/50 rounded-lg px-4 py-3 border border-zinc-700">
@@ -413,18 +413,7 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
         <div>
           {/* Eligibility info */}
           <div className="flex flex-wrap gap-2 text-sm mb-4">
-            <div className="bg-zinc-800/50 rounded px-3 py-2 border border-zinc-700">
-              <span className="text-zinc-400">Input rarity: </span>
-              <span className="text-white">{tradeup.input_rarity_name}</span>
-            </div>
-            <div className="bg-zinc-800/50 rounded px-3 py-2 border border-zinc-700">
-              <span className="text-zinc-400">Inputs required: </span>
-              <span className="text-white">{tradeup.num_inputs_required}</span>
-            </div>
-            <div className="bg-zinc-800/50 rounded px-3 py-2 border border-zinc-700">
-              <span className="text-zinc-400">{tradeup.input_type === 'gold' ? 'Cases' : 'Collections'}: </span>
-              <span className="text-white">{tradeup.collections?.length ?? 0}</span>
-            </div>
+            <span className="text-zinc-300">Requires {tradeup.num_inputs_required} {tradeup.input_rarity_name} inputs</span>
           </div>
 
           {/* Input skins per collection (collapsed summary) */}
@@ -440,7 +429,7 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
                   </summary>
                   <div className="px-4 pb-3 border-t border-zinc-700/50">
                     <div className="mt-2">
-                      <span className="text-xs uppercase tracking-wider text-zinc-400">Input skins ({tradeup.input_rarity_name})</span>
+                      <span className="text-xs uppercase tracking-wider text-zinc-400">Inputs</span>
                       <div className="mt-1.5 space-y-1">
                         {col.input_skins.map((s) => (
                           <div key={s.id} className="flex items-center gap-2 text-sm">
@@ -450,12 +439,12 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
                         ))}
                         {col.input_skins.length === 0 && (
                           <div className="text-sm text-zinc-500">
-                            No {tradeup.input_rarity_name} skin from this {tradeup.input_type === 'gold' ? 'case' : 'collection'} has an active Steam listing right now.
+                            No listed inputs.
                           </div>
                         )}
                         {col.unlisted_input_count > 0 && (
                           <div className="text-xs text-zinc-500">
-                            {col.unlisted_input_count} skin{col.unlisted_input_count === 1 ? '' : 's'} without an active listing hidden (never used as inputs).
+                            {col.unlisted_input_count} unlisted inputs excluded.
                           </div>
                         )}
                       </div>

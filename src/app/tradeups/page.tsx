@@ -80,14 +80,11 @@ export default async function TradeupsPage({
           <details className="border-t border-white/10 text-sm leading-6 text-zinc-400">
             <summary className="pt-4 font-medium text-violet-200 hover:text-white">How pricing works</summary>
             <p className="mt-3 max-w-prose">
-              Each contract uses 10 identical skins, or 5 for knives and gloves. Souvenir inputs lose their
-              souvenir attributes and produce normal items. Steam listings show wear, not float. Check whether
-              the contract accepts any float in that wear or requires a narrower range.
+              Use 10 identical skins, or 5 for knives and gloves. Souvenirs yield normal items.
             </p>
             <p className="mt-3 max-w-prose">
-              Costs use the lowest cached Steam listing in USD. A qualifying float may cost more.
-              Returns use the average of the last five recorded sales for each outcome’s wear.
-              Every input and outcome must have an active listing.
+              Costs use the lowest cached listing (USD). Check floats before buying.
+              Returns average the last five sales per wear. Unlisted items are excluded.
             </p>
           </details>
 
@@ -165,8 +162,8 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
                 </div>
                 <div className={`text-sm ${entry.input.any_float ? 'text-green-400/90' : 'text-amber-400'}`}>
                   {entry.input.any_float
-                    ? `Any ${entry.input.wear_name} float works`
-                    : `Needs an average input float of ${formatFloatRange(entry.input.required_float_range)}`}
+                    ? 'Any float in this wear'
+                    : `Required average: ${formatFloatRange(entry.input.required_float_range)}`}
                 </div>
               </div>
             </div>
@@ -236,35 +233,18 @@ function TradeupCard({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
           </div>
 
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-            <div className="text-xs uppercase tracking-[0.24em] text-zinc-400">Input pricing</div>
+            <div className="text-xs uppercase tracking-[0.24em] text-zinc-400">Contract details</div>
             <div className="mt-3 text-sm text-zinc-400">
               <div className="flex items-center justify-between gap-3">
                 <span>Per input</span>
                 <span className="text-zinc-300">{formatPrice(entry.input.price_cents)}</span>
               </div>
               <div className="mt-2 flex items-center justify-between gap-3">
-                <span>Wear</span>
-                <span className="text-zinc-300">{entry.input.is_souvenir ? 'Souvenir ' : ''}{entry.input.wear_name}</span>
+                <span>Wear range</span>
+                <span className="text-zinc-300">{formatFloatRange(entry.input.wear_float_range)}</span>
               </div>
               <div className="mt-2 flex items-center justify-between gap-3">
-                <span>{entry.input.any_float ? 'Input floats' : 'Required avg float'}</span>
-                <span className={entry.input.any_float ? 'text-zinc-300' : 'text-amber-400'}>
-                  {formatFloatRange(entry.input.required_float_range)}
-                  {entry.input.any_float ? ' (any)' : ''}
-                </span>
-              </div>
-              {!entry.input.any_float && (
-                <div className="mt-2 flex items-center justify-between gap-3">
-                  <span>{entry.input.wear_name} floats</span>
-                  <span className="text-zinc-300">{formatFloatRange(entry.input.wear_float_range)}</span>
-                </div>
-              )}
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <span>Contract size</span>
-                <span className="text-zinc-300">{entry.num_inputs} inputs</span>
-              </div>
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <span>Best priced outcome</span>
+                <span>Highest price</span>
                 <span className="text-zinc-300">{formatPrice(entry.best_outcome_price_cents)}</span>
               </div>
             </div>

@@ -8,7 +8,7 @@ export default function Home() {
         Skin<span className="text-violet-300">Fast</span>
       </h1>
       <p className="mt-3 mb-8 text-base text-balance text-zinc-200 sm:text-xl">
-        CS2 skin prices and tradeup calculator
+        CS2 skin prices &amp; tradeups
       </p>
       <SearchBar showExamples />
     </section>

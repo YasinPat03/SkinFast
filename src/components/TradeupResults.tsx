@@ -51,17 +51,10 @@ function formatRange(range: [number, number], digits = 3): string {
 // What the requested wear demands of the inputs, in terms the float editor can act on.
 function describeRequirement(info: RequestedWearInfo, wear: string): string {
   if (!info.avg_normalized_range) {
-    return `${wear} is outside this skin's float range, so no contract can produce it.`;
+    return `${wear} is outside this skin’s float range.`;
   }
   if (!info.output_float_range) return '';
-  const [lo, hi] = info.avg_normalized_range;
-  const hint =
-    lo >= 0.5
-      ? ' (every input near the top of its own float range)'
-      : hi <= 0.5
-        ? ' (every input near the bottom of its own float range)'
-        : '';
-  return `${wear} for this skin means an output float of ${formatRange(info.output_float_range)}, which needs an average normalized input float of ${formatRange(info.avg_normalized_range)}${hint}.`;
+  return `Required normalized average: ${formatRange(info.avg_normalized_range)}. Output float: ${formatRange(info.output_float_range)}.`;
 }
 
 function pluralize(count: number, noun: string): string {
@@ -202,19 +195,18 @@ export default function TradeupResults({
       </div>
 
       <details className="mb-4 text-sm leading-6 text-zinc-400">
-        <summary className="py-2">Pricing estimates exclude Steam fees</summary>
+        <summary className="py-2">Estimates exclude Steam fees</summary>
         <p className="max-w-prose">
-          Inputs use the lowest active Steam listing. Check the float before buying: the cheapest item
-          may not qualify. Outcomes use the last five recorded Steam sales for the expected wear.
+          Inputs use the lowest listing, which may not qualify. Outcomes average the last five sales for that wear.
         </p>
       </details>
 
       {!targetWearListed && !error && (
         <div className="mb-4 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
           <span className="font-medium">
-            No active Steam listing for {describeVariant(skinName, wear, isStatTrak)}.
+            No listing for {describeVariant(skinName, wear, isStatTrak)}.
           </span>{' '}
-          Estimates based on past sales alone may be unreliable.
+          Past sales only.
         </div>
       )}
 
@@ -224,70 +216,45 @@ export default function TradeupResults({
         </div>
       )}
 
-      {loading && (
-        <div className="flex items-center gap-2 text-zinc-400 text-sm py-4">
-          <div className="w-4 h-4 border-2 border-zinc-600 border-t-blue-500 rounded-full animate-spin" />
-          Calculating best tradeups...
-        </div>
-      )}
-
       {result && (
         <div className="space-y-4">
           <div className="text-sm text-zinc-300">
-            Results for <span className="font-medium text-white">{describeVariant(result.target.skin_name, result.target.wear, result.target.is_stattrak)}</span>
-            <span className="text-zinc-400">
-              , ranked by {result.requested_wear.reachable ? SORT_LABEL[result.sort].toLowerCase() : `how close they get to ${result.target.wear}`}
-              {' '}({result.combinations_checked.toLocaleString()} input combinations checked)
-            </span>
+            <span className="font-medium text-white">{describeVariant(result.target.skin_name, result.target.wear, result.target.is_stattrak)}</span>
             {!selectionMatchesResult && (
               <span className="ml-2 text-amber-400">
-                Selection changed. Click Find Best Tradeup to search {describeVariant(skinName, wear, isStatTrak)} by {SORT_LABEL[sort].toLowerCase()}.
+                Selection changed. Run the search again.
               </span>
             )}
           </div>
 
           {result.tradeups.length > 0 && !result.requested_wear.reachable && (
             <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
-              <div className="font-medium">These results do not match your request.</div>
-              <p className="mt-1">
-                No combination of currently listed inputs can land {describeVariant(result.target.skin_name, result.target.wear, result.target.is_stattrak)},
-                whatever their floats. {describeRequirement(result.requested_wear, result.target.wear)}
-              </p>
-              <p className="mt-1">
-                Each option below is labelled with the wear it actually lands. They are ranked by how close they get
-                to {result.target.wear}, not by value.
-              </p>
+              Listed inputs can’t produce {result.target.wear}. {describeRequirement(result.requested_wear, result.target.wear)}
             </div>
           )}
 
           {result.requested_wear.reachable && !result.requested_wear.any_float_option && (
             <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
-              <div className="font-medium">Every option below needs specific input floats.</div>
-              <p className="mt-1">
-                No combination of currently listed wears lands {result.target.wear} with just any float.{' '}
-                {describeRequirement(result.requested_wear, result.target.wear)} Each option states the floats it
-                needs; the lowest listing may not qualify, and items that do can cost more than the price shown.
-              </p>
+              {describeRequirement(result.requested_wear, result.target.wear)} Qualifying inputs may cost more.
             </div>
           )}
 
           {result.tradeups.length > 0 && result.tradeups.every((combo) => combo.has_unlisted_outcomes) && (
             <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
-              <span className="font-medium">Every option includes a possible outcome with no active Steam listing</span>{' '}
-              (marked in red below), so the EV figures may be skewed.
+              All contracts include unlisted outcomes. EV may be inaccurate.
             </div>
           )}
 
           {result.tradeups.length === 0 ? (
             <p className="text-zinc-400 text-sm py-4">
-              No tradeup combinations found for this request.
+              No matching tradeups.
             </p>
           ) : (
             <>
               {anyFloat.length > 0 && (
                 <ComboSection
-                  title="Works with any float"
-                  note={`Every float these input wears can have lands ${result.target.wear}, so any listing of the wears shown will do.`}
+                  title="Any float within the listed wear"
+                  note={null}
                   combos={anyFloat}
                   result={result}
                   skinId={skinId}
@@ -295,8 +262,8 @@ export default function TradeupResults({
               )}
               {specific.length > 0 && (
                 <ComboSection
-                  title={anyFloat.length > 0 ? `${result.sort === 'ev' ? 'Higher EV' : 'Cheaper per hit'}, but needs specific floats` : 'Needs specific floats'}
-                  note={`These land ${result.target.wear} only when the inputs' floats fall in the range each option states. Check floats before buying. Combinations that work for only a sliver of the floats their wears can have are left out as impractical.`}
+                  title="Specific floats required"
+                  note="Check floats before buying. Very narrow ranges are excluded."
                   combos={specific}
                   result={result}
                   skinId={skinId}
@@ -304,7 +271,7 @@ export default function TradeupResults({
               )}
               {misses.length > 0 && (
                 <ComboSection
-                  title={`Closest available (does not land ${result.target.wear})`}
+                  title="Closest wear first, not ranked by value"
                   note={null}
                   combos={misses}
                   result={result}
@@ -449,24 +416,24 @@ function TradeupCard({
             {lands ? (
               <>
                 <span className="text-white font-medium">
-                  {`${formatPrice(workingCombo.cost_per_attempt_cents)} for each hit`}
+                  {formatPrice(workingCombo.cost_per_attempt_cents)} per hit
                 </span>
                 <span className="text-zinc-400 text-sm ml-2">
-                  ({`${(workingCombo.probability * 100).toFixed(1)}%`} chance of {targetWear === 'Vanilla' ? 'the knife' : targetWear})
+                  {(workingCombo.probability * 100).toFixed(1)}% chance
                 </span>
                 {workingCombo.requires_specific_floats && (
                   <span className="ml-2 text-[10px] uppercase bg-amber-500/15 text-amber-400 px-1.5 py-0.5 rounded align-middle">
-                    needs specific floats
+                    float restricted
                   </span>
                 )}
               </>
             ) : (
               <>
                 <span className="text-amber-400 font-medium">
-                  {`Lands ${targetExpectedWear}, not ${targetWear}`}
+                  {targetExpectedWear}, not {targetWear}
                 </span>
                 <span className="text-zinc-400 text-sm ml-2">
-                  ({`${(workingCombo.target_skin_probability * 100).toFixed(1)}%`} chance of the skin, 0% of {targetWear})
+                  {(workingCombo.target_skin_probability * 100).toFixed(1)}% skin chance
                 </span>
               </>
             )}
@@ -499,26 +466,15 @@ function TradeupCard({
 
       {expanded && (
         <div className="px-4 pb-4 border-t border-zinc-700/50">
-          {!lands && (
+          {!lands && !exact && (
             <div className="mt-3 text-sm text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded px-3 py-2">
-              <span className="font-medium">This option does not land {targetWear}.</span>{' '}
-              {exact
-                ? `With these exact floats the target comes out ${targetExpectedWear}.`
-                : `The input wears shown can only produce an average normalized float of ${formatRange(workingCombo.possible_avg_normalized)}, which makes the target ${targetExpectedWear} at best.`}
+              Available normalized average: {formatRange(workingCombo.possible_avg_normalized)}.
             </div>
           )}
           {lands && workingCombo.requires_specific_floats && workingCombo.required_avg_normalized && (
             <div className="mt-3 text-sm text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded px-3 py-2">
-              <span className="font-medium">Needs specific floats, not just any listing.</span>{' '}
-              This lands {targetWear} only when the inputs&apos; average normalized float is between{' '}
-              {formatRange(workingCombo.required_avg_normalized)}. The wears shown can produce {formatRange(workingCombo.possible_avg_normalized)},
-              so about {Math.round(workingCombo.float_tolerance * 100)}% of the floats they can have work. The float editor below is
-              filled with one set of floats that does; the lowest listing may not have such a float, and items that do can cost more.
-            </div>
-          )}
-          {lands && !exact && workingCombo.float_fit === 'any' && (
-            <div className="mt-3 text-sm text-green-400/90 bg-green-500/10 border border-green-500/20 rounded px-3 py-2">
-              Any listing of the wears below works: every float they can have lands {targetWear}.
+              {targetWear} requires a normalized average of {formatRange(workingCombo.required_avg_normalized)}
+              {' '}({Math.round(workingCombo.float_tolerance * 100)}% of the available range).
             </div>
           )}
           <div className="mt-3">
@@ -544,7 +500,7 @@ function TradeupCard({
                   {input.cannot_produce_target && (
                     <span
                       className="text-[10px] uppercase bg-amber-500/15 text-amber-400 px-1.5 py-0.5 rounded flex-shrink-0"
-                      title="This input's collection cannot produce the target. It is cheaper, but it lowers the target chance and adds its own collection's outcomes to the pool."
+                      title="This collection lowers the target chance and adds other outcomes."
                     >
                       cannot roll target
                     </span>
@@ -584,8 +540,7 @@ function TradeupCard({
             {floatEditorOpen && (
             <div className="px-3 pb-3">
             <p className="text-xs text-zinc-400 mb-3">
-              Enter the real float of each item you plan to use and recalculate. The float decides the wear, so an item
-              is priced at the lowest listing of the wear its float falls in.
+              Enter each item’s float to update wear and pricing.
             </p>
 
             <div className="grid gap-2 md:grid-cols-2">
@@ -620,7 +575,7 @@ function TradeupCard({
                 disabled={evaluating}
                 className="primary-action"
               >
-                {evaluating ? 'Recalculating...' : 'Recalculate Exact Contract'}
+                {evaluating ? 'Recalculating…' : 'Recalculate'}
               </button>
               <button
                 onClick={resetFloatEditor}
@@ -639,7 +594,7 @@ function TradeupCard({
 
             {exact && !lands && (
               <div className="mt-3 text-sm text-amber-400">
-                These exact floats do not land the target skin in {targetWear}. Target skin chance remains {(workingCombo.target_skin_probability * 100).toFixed(1)}%, but requested wear chance is 0%.
+                These floats give a 0% chance of {targetWear}.
               </div>
             )}
             </div>
@@ -654,12 +609,12 @@ function TradeupCard({
               </span>
             </h4>
             <p className="text-xs text-zinc-500 mb-2">
-              Prices are the average of the last 5 Steam sales at the wear shown, not current listings.
-              {evVaries && ` EV runs from ${formatSigned(workingCombo.ev_range_cents[0])} to ${formatSigned(workingCombo.ev_range_cents[1])} depending on the input floats, because some outcomes change wear.`}
+              Average of last five sales.
+              {evVaries && ` EV by float: ${formatSigned(workingCombo.ev_range_cents[0])} to ${formatSigned(workingCombo.ev_range_cents[1])}.`}
             </p>
             {evSkewed && (
               <p className="text-xs text-red-400 mb-2">
-                {describeSkew(unlistedOutcomeCount, unpricedOutcomeCount)}, so the EV may be skewed.
+                {describeSkew(unlistedOutcomeCount, unpricedOutcomeCount)}. EV may be inaccurate.
               </p>
             )}
             <div className="space-y-1.5">
