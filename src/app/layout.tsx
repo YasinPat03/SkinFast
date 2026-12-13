@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { GeistPixelSquare } from "geist/font/pixel";
+import { GeistSans } from "geist/font/sans";
+import { ChartNoAxesColumnIncreasing, ChevronsRight } from "lucide-react";
 import Link from "next/link";
 import { Analytics } from "@vercel/analytics/next";
 import LiquidChrome from "@/components/liquid-chrome";
-import { Button } from "@/components/ui/button";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -42,38 +43,39 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${GeistPixelSquare.className} h-full antialiased dark`}
+      className={`${GeistSans.className} h-full antialiased dark`}
     >
-      <body className="min-h-full bg-zinc-950 text-zinc-100">
-        <div className="fixed inset-0 -z-10">
+      <body className="flex min-h-dvh flex-col bg-zinc-950 text-zinc-100">
+        <div aria-hidden className="fixed inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_left,#45245c,transparent_65%)]">
           <LiquidChrome
+            className="opacity-60 motion-reduce:hidden"
             color="#a171c1"
             color2="#4A4A4A"
-            speed={0.35}
+            speed={0.28}
             timeScale={0.225}
           />
         </div>
-        <header className="fixed top-0 left-0 right-0 z-50 border-b border-zinc-800/50 bg-zinc-950/60 backdrop-blur-md px-4 py-3">
-          <div className="max-w-5xl mx-auto flex items-center justify-between">
-            <Link href="/" className="text-lg font-bold text-white hover:text-zinc-300 transition-colors">
+        <header className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/75 px-4 backdrop-blur-xl sm:px-8">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between sm:h-18">
+            <Link href="/" className={`${GeistPixelSquare.className} flex h-11 items-center gap-1 text-xl text-white transition-colors hover:text-violet-200 sm:text-2xl`}>
+              <ChevronsRight aria-hidden className="size-7 text-violet-300" strokeWidth={3} />
               SkinFast
             </Link>
-            <nav className="flex items-center gap-4 text-sm">
-              <Button
-                asChild
-                size="sm"
-                variant="outline"
-                className="border-zinc-800 bg-zinc-900/60 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800/70 hover:text-white"
-              >
-                <Link href="/tradeups">Best Tradeups</Link>
-              </Button>
+            <nav>
+              <Link href="/tradeups" className="flex h-11 items-center gap-2 rounded-xl border border-violet-300/25 bg-violet-300/10 px-3 text-sm font-medium text-violet-100 transition-colors hover:bg-violet-300/20 sm:px-4">
+                <ChartNoAxesColumnIncreasing aria-hidden className="size-4 text-violet-300" />
+                Best Tradeups
+              </Link>
             </nav>
           </div>
         </header>
-        <main className="flex-1 flex flex-col pt-12 pb-10">{children}</main>
+        <main className="flex flex-1 flex-col">{children}</main>
         <Analytics />
-        <footer className="fixed bottom-0 left-0 right-0 z-50 border-t border-zinc-800/50 bg-zinc-950/60 backdrop-blur-md px-4 py-4 text-center text-xs text-zinc-400">
-          Prices from Steam Community Market. Not affiliated with Valve.
+        <footer className="border-t border-white/10 bg-zinc-950/75 px-4 py-5 text-xs leading-5 text-zinc-400 backdrop-blur-xl sm:px-8">
+          <div className="mx-auto flex max-w-6xl flex-col items-center sm:flex-row sm:justify-between">
+            <span>Prices from Steam Community Market</span>
+            <span>Not affiliated with Valve</span>
+          </div>
         </footer>
       </body>
     </html>

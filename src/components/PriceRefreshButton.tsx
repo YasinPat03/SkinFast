@@ -22,9 +22,11 @@ function asStringArray(value: unknown): string[] {
 export default function PriceRefreshButton({
   skinId,
   isStale,
+  hasPrices,
 }: {
   skinId: string;
   isStale: boolean;
+  hasPrices: boolean;
 }) {
   const [status, setStatus] = useState<Status>('idle');
   const router = useRouter();
@@ -75,30 +77,30 @@ export default function PriceRefreshButton({
     <button
       type="button"
       onClick={handleRefresh}
-      className="text-blue-400 hover:text-blue-300 underline"
+      className="min-h-10 shrink-0 font-medium text-violet-300 underline underline-offset-4 hover:text-violet-100"
     >
       Try again
     </button>
   );
 
   return (
-    <div className="flex items-center gap-2 text-xs">
+    <div role="status" className="mt-2 flex min-h-11 flex-wrap items-center justify-center gap-x-3 text-sm sm:justify-start">
       {status === 'idle' && (
         <>
-          <span className="text-yellow-500">Prices may be outdated</span>
+          {hasPrices && <span className="text-yellow-500">Prices may be stale</span>}
           <button
             type="button"
             onClick={handleRefresh}
-            className="text-blue-400 hover:text-blue-300 underline"
+            className="min-h-10 shrink-0 font-medium text-violet-300 underline underline-offset-4 hover:text-violet-100"
           >
-            Refresh now
+            Refresh
           </button>
         </>
       )}
       {status === 'loading' && <span className="text-yellow-500">Updating prices...</span>}
       {status === 'updated' && <span className="text-green-400">Prices updated</span>}
       {status === 'no_listings' && (
-        <span className="text-zinc-400">No active Steam listings found right now</span>
+        <span className="text-zinc-400">{hasPrices ? 'No active Steam listings' : 'Checked just now'}</span>
       )}
       {status === 'rate_limited' && (
         <>
