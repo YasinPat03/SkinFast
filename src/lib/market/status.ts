@@ -2,8 +2,9 @@
 // operator, and used by the pages to tell visitors when figures rest on old or
 // incomplete data instead of presenting them as if nothing were wrong.
 
+import { unstable_cache } from 'next/cache';
 import sql from '../db';
-import { loadGroupIds } from './group-cache';
+import { countGroupIds } from './group-cache';
 import { DISCOVERY_STATE_KEYS } from './market-scan';
 import { type JobHealth, getJobHealth, getStates } from './state';
 import { STEAM_GUARD_KEYS, getSteamCooldown } from './steam-guard';
@@ -55,14 +56,13 @@ export interface DataStatus {
 }
 
 const STATUS_TTL_MS = 60_000;
+const STATUS_SHARED_TTL_SEC = 300;
 let cached: { status: DataStatus; expiresAt: number } | null = null;
 
 const iso = (value: Date | string | null): string | null => (value ? new Date(value).toISOString() : null);
 
-export async function getDataStatus(): Promise<DataStatus> {
-  if (cached && cached.expiresAt > Date.now()) return cached.status;
-
-  const [listingRows, salesRows, state, cooldown, groupIds, listingsJob, salesJob, metadataJob] = await Promise.all([
+async function fetchDataStatus(): Promise<DataStatus> {
+  const [listingRows, salesRows, state, cooldown, cachedGroups, listingsJob, salesJob, metadataJob] = await Promise.all([
     sql<{ tracked: number; listed: number; newest: Date | null; oldest_listed: Date | null; last_24h: number }[]>`
       SELECT COUNT(*)::int AS tracked,
              COUNT(*) FILTER (WHERE p.lowest_price_cents > 0)::int AS listed,
@@ -86,7 +86,7 @@ export async function getDataStatus(): Promise<DataStatus> {
     `,
     getStates([...Object.values(DISCOVERY_STATE_KEYS), STEAM_GUARD_KEYS.until, 'last_metadata_import']),
     getSteamCooldown(),
-    loadGroupIds(),
+    countGroupIds(),
     getJobHealth('listings'),
     getJobHealth('sales'),
     getJobHealth('metadata'),
@@ -100,7 +100,7 @@ export async function getDataStatus(): Promise<DataStatus> {
   const freshShare = listings.listed > 0 ? listings.last_24h / listings.listed : 0;
   const coverage = sales.outcomes > 0 ? sales.outcomes_priced / sales.outcomes : 0;
 
-  const status: DataStatus = {
+  return {
     generated_at: new Date().toISOString(),
     listings: {
       tracked_variants: listings.tracked,
@@ -111,7 +111,7 @@ export async function getDataStatus(): Promise<DataStatus> {
       oldest_listed_update_at: iso(listings.oldest_listed),
       last_cycle_completed_at: state[DISCOVERY_STATE_KEYS.lastCompletedAt] || null,
       cycle_progress: Number.isFinite(offset) && Number.isFinite(total) ? { offset, total } : null,
-      cached_groups: Object.keys(groupIds).length,
+      cached_groups: cachedGroups,
       job: listingsJob,
     },
     steam_cooldown_until:
@@ -132,6 +132,27 @@ export async function getDataStatus(): Promise<DataStatus> {
     sales_coverage: Math.round(coverage * 1000) / 1000,
     sales_incomplete: coverage < SALES_COVERAGE_WARN,
   };
+}
+
+const getSharedDataStatus = unstable_cache(
+  fetchDataStatus,
+  ['market-data-status-v1'],
+  { revalidate: STATUS_SHARED_TTL_SEC, tags: ['data-status'] },
+);
+
+export async function getDataStatus(): Promise<DataStatus> {
+  if (cached && cached.expiresAt > Date.now()) return cached.status;
+
+  let status: DataStatus;
+  try {
+    status = await getSharedDataStatus();
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('incrementalCache missing')) {
+      status = await fetchDataStatus();
+    } else {
+      throw error;
+    }
+  }
 
   cached = { status, expiresAt: Date.now() + STATUS_TTL_MS };
   return status;

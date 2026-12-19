@@ -10,7 +10,7 @@ import { SteamRateLimitError } from '../steam/http';
 import { fetchListingGroup } from '../steam/listing-page';
 import { TRACKED_TYPE_TAGS, buildSearchQuery, fetchSearchPage } from '../steam/search';
 import { invalidateCatalog } from '../tradeup/catalog-db';
-import { loadGroupIds, setGroupId } from './group-cache';
+import { getGroupId, setGroupId } from './group-cache';
 import { syncListingGroup } from './group-sync';
 import { loadMarketItem, pickGroupEntryVariant } from './store';
 
@@ -56,8 +56,8 @@ export async function refreshSkin(skinId: string): Promise<SkinRefreshResult> {
   result.requested = item.variants.map((variant) => variant.marketHashName);
   result.query = buildSearchQuery(item.weaponName, item.patternName);
 
-  const groupIds = await loadGroupIds();
-  let target: string | null = groupIds[item.name] ?? pickGroupEntryVariant(item)?.marketHashName ?? null;
+  const cachedGroupId = await getGroupId(item.name);
+  let target: string | null = cachedGroupId ?? pickGroupEntryVariant(item)?.marketHashName ?? null;
 
   // Only hit Steam search if we have neither a cached group id nor any known
   // listed variant to enter the group through.
@@ -88,7 +88,7 @@ export async function refreshSkin(skinId: string): Promise<SkinRefreshResult> {
 
   try {
     const group = await fetchListingGroup(target);
-    if (group.groupId) await setGroupId(item.name, group.groupId);
+    if (group.groupId && group.groupId !== cachedGroupId) await setGroupId(item.name, group.groupId);
 
     const synced = await syncListingGroup(item, group, { convertAllListings: true });
     result.updated = synced.listingsWritten;

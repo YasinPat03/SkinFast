@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { envInt, rejectUnauthorizedCron } from '@/lib/cron-auth';
-import { loadGroupIds } from '@/lib/market/group-cache';
+import { hasGroupIds } from '@/lib/market/group-cache';
 import { type JobOutcome, runDiscoveryJob, runMarketSyncJob } from '@/lib/market/jobs';
 import {
   DISCOVERY_STATE_KEYS,
@@ -59,10 +59,10 @@ function cronDisabled(): boolean {
 async function runSlice(): Promise<SliceReport> {
   const deadline = Date.now() + BUDGET_MS;
   const intervalMs = await applyAdaptiveSteamInterval();
-  const [cooldown, state, groupIds] = await Promise.all([
+  const [cooldown, state, hasGroupCache] = await Promise.all([
     getSteamCooldown(),
     getStates([DISCOVERY_STATE_KEYS.startedAt, DISCOVERY_STATE_KEYS.lastCompletedAt]),
-    loadGroupIds(),
+    hasGroupIds(),
   ]);
 
   const choice = decideSlice({
@@ -70,7 +70,7 @@ async function runSlice(): Promise<SliceReport> {
     cooldownUntil: cooldown.until?.getTime() ?? null,
     discoveryStartedAt: state[DISCOVERY_STATE_KEYS.startedAt] || null,
     lastDiscoveryCompletedAt: state[DISCOVERY_STATE_KEYS.lastCompletedAt] || null,
-    hasGroupCache: Object.keys(groupIds).length > 0,
+    hasGroupCache,
     discoveryIntervalHours: envInt('DISCOVERY_INTERVAL_HOURS', 12),
   });
 
