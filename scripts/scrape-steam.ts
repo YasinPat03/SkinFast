@@ -14,7 +14,7 @@
  */
 import './env';
 import sql from '../src/lib/db';
-import { loadGroupIds } from '../src/lib/market/group-cache';
+import { hasGroupIds } from '../src/lib/market/group-cache';
 import { runDiscoveryJob, runMarketSyncJob } from '../src/lib/market/jobs';
 import { DISCOVERY_STATE_KEYS, SYNC_FETCH_RESERVE_MS } from '../src/lib/market/market-scan';
 import { decideSlice } from '../src/lib/market/scheduler';
@@ -59,10 +59,10 @@ async function runOneSlice(options: {
       ? setSteamIntervalMs(options.overrideIntervalMs)
       : await applyAdaptiveSteamInterval();
 
-    const [cooldown, state, groupIds] = await Promise.all([
+    const [cooldown, state, hasGroupCache] = await Promise.all([
       getSteamCooldown(),
       getStates([DISCOVERY_STATE_KEYS.startedAt, DISCOVERY_STATE_KEYS.lastCompletedAt]),
-      loadGroupIds(),
+      hasGroupIds(),
     ]);
 
     const choice = decideSlice({
@@ -70,7 +70,7 @@ async function runOneSlice(options: {
       cooldownUntil: cooldown.until?.getTime() ?? null,
       discoveryStartedAt: state[DISCOVERY_STATE_KEYS.startedAt] || null,
       lastDiscoveryCompletedAt: state[DISCOVERY_STATE_KEYS.lastCompletedAt] || null,
-      hasGroupCache: Object.keys(groupIds).length > 0,
+      hasGroupCache,
       discoveryIntervalHours: options.discoveryIntervalHours,
     });
 

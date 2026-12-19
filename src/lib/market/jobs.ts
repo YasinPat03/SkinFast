@@ -100,7 +100,7 @@ export async function runMetadataJob(log?: (message: string) => void): Promise<J
         ok: true,
         summary: { upserted: result.upserted, pruned: result.pruned, warnings: result.warnings },
       });
-      invalidateCatalog();
+      invalidateCatalog({ metadata: true });
       return { status: 'ok', result, health };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

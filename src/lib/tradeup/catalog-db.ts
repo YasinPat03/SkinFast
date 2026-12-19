@@ -1,9 +1,15 @@
-// Loads the trade-up catalog from Postgres and keeps it in process memory.
+// Loads the trade-up catalog from Postgres and caches it across both Vercel's
+// shared Next.js Data Cache (gzipped to stay well under the 2 MB entry ceiling)
+// and per-process memory.
 //
-// The whole catalog is ~2k skins and ~21k variants, so it is loaded in one go
-// (six queries) instead of a query per pool per request. One in-flight load is
-// shared by concurrent callers, and a stale copy is served while a refresh runs.
+// Static metadata (~2.6 MB raw; skins, collections, cases, variant identities)
+// changes only on the daily metadata import and is cached for 24h. Dynamic
+// price/sale quotes are queried by integer variant id for priced/sold rows only
+// (~750 KB raw) and cached for 60m, keeping Supabase egress bounded regardless
+// of serverless cold starts or request volume.
 
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { revalidateTag, unstable_cache } from 'next/cache';
 import sql from '../db';
 import {
   type Catalog,
@@ -17,14 +23,89 @@ import {
   buildCatalog,
 } from './catalog';
 
-// Prices move on the scale of the scan cycle (hours), and a write made by this
-// process invalidates the copy, so a couple of minutes is plenty fresh.
-const CATALOG_TTL_MS = 120_000;
+export const CATALOG_METADATA_TAG = 'catalog-metadata';
+export const CATALOG_PRICES_TAG = 'catalog-prices';
 
-let cached: { catalog: Catalog; expiresAt: number } | null = null;
-let inflight: Promise<Catalog> | null = null;
+// Shared Data Cache TTLs (seconds).
+const STATIC_CACHE_TTL_SEC = 24 * 60 * 60;
+const QUOTES_CACHE_TTL_SEC = 60 * 60;
 
-export async function loadCatalogRows(): Promise<CatalogRows> {
+// Per-process memory TTL keeps warm instances from gunzipping and rebuilding
+// the Catalog + WeakMap leaderboard on every request.
+const CATALOG_TTL_MS = 10 * 60_000;
+
+export interface StaticVariantRow {
+  id: number;
+  skin_id: string;
+  market_hash_name: string;
+  wear_name: string;
+  is_stattrak: boolean;
+  is_souvenir: boolean;
+}
+
+export interface StaticCatalogData {
+  skins: SkinRow[];
+  collections: CollectionRow[];
+  collectionSkins: CollectionSkinRow[];
+  crates: CrateRow[];
+  crateSkins: CrateSkinRow[];
+  variants: StaticVariantRow[];
+}
+
+// Compact positional tuple: [variant_id, lowest_price_cents, avg_last5_cents, last_sale_at]
+export type PriceQuoteTuple = [number, number | null, number | null, string | null];
+
+interface QuoteRow {
+  id: number;
+  lowest_price_cents: number | null;
+  avg_last5_cents: number | null;
+  last_sale_at: string | null;
+}
+
+export function encodeGzipJson(value: unknown): string {
+  return gzipSync(Buffer.from(JSON.stringify(value))).toString('base64');
+}
+
+export function decodeGzipJson<T>(encoded: string): T {
+  return JSON.parse(gunzipSync(Buffer.from(encoded, 'base64')).toString('utf8')) as T;
+}
+
+export function mergeCatalogRows(
+  staticData: StaticCatalogData,
+  quotes: PriceQuoteTuple[],
+): CatalogRows {
+  const quotesById = new Map<number, PriceQuoteTuple>();
+  for (const quote of quotes) {
+    quotesById.set(quote[0], quote);
+  }
+
+  const variants: VariantRow[] = staticData.variants.map((variant) => {
+    const quote = quotesById.get(variant.id);
+    return {
+      skin_id: variant.skin_id,
+      market_hash_name: variant.market_hash_name,
+      wear_name: variant.wear_name,
+      is_stattrak: variant.is_stattrak,
+      is_souvenir: variant.is_souvenir,
+      lowest_price_cents: quote ? quote[1] : null,
+      sell_listings: null,
+      avg_last5_cents: quote ? quote[2] : null,
+      sample_count: null,
+      last_sale_at: quote ? quote[3] : null,
+    };
+  });
+
+  return {
+    skins: staticData.skins,
+    collections: staticData.collections,
+    collectionSkins: staticData.collectionSkins,
+    crates: staticData.crates,
+    crateSkins: staticData.crateSkins,
+    variants,
+  };
+}
+
+async function fetchStaticCatalogEncoded(): Promise<string> {
   const [skins, collections, collectionSkins, crates, crateSkins, variants] = await Promise.all([
     sql<SkinRow[]>`
       SELECT id, name, weapon_name, rarity_id, rarity_name, min_float, max_float, image_url
@@ -43,16 +124,70 @@ export async function loadCatalogRows(): Promise<CatalogRows> {
       WHERE crate_id IN (SELECT crate_id FROM crate_skins WHERE is_rare)
       ORDER BY crate_id, skin_id
     `,
-    sql<VariantRow[]>`
-      SELECT sv.skin_id, sv.market_hash_name, sv.wear_name, sv.is_stattrak, sv.is_souvenir,
-             p.lowest_price_cents, p.sell_listings,
-             l.avg_last5_cents, l.sample_count, l.last_sale_at
-      FROM skin_variants sv
-      LEFT JOIN prices p ON p.market_hash_name = sv.market_hash_name
-      LEFT JOIN last_sold_avg l ON l.market_hash_name = sv.market_hash_name
+    sql<StaticVariantRow[]>`
+      SELECT id, skin_id, market_hash_name, wear_name, is_stattrak, is_souvenir
+      FROM skin_variants
     `,
   ]);
-  return { skins, collections, collectionSkins, crates, crateSkins, variants };
+  return encodeGzipJson({ skins, collections, collectionSkins, crates, crateSkins, variants } satisfies StaticCatalogData);
+}
+
+async function fetchPriceQuotesEncoded(): Promise<string> {
+  const rows = await sql<QuoteRow[]>`
+    SELECT sv.id,
+           CASE WHEN p.lowest_price_cents > 0 THEN p.lowest_price_cents END AS lowest_price_cents,
+           CASE WHEN l.avg_last5_cents > 0 THEN l.avg_last5_cents END AS avg_last5_cents,
+           CASE WHEN l.avg_last5_cents > 0 THEN LEFT(l.last_sale_at, 10) END AS last_sale_at
+    FROM skin_variants sv
+    LEFT JOIN prices p ON p.market_hash_name = sv.market_hash_name
+    LEFT JOIN last_sold_avg l ON l.market_hash_name = sv.market_hash_name
+    WHERE p.lowest_price_cents > 0 OR l.avg_last5_cents > 0
+  `;
+  const tuples: PriceQuoteTuple[] = rows.map((row) => [
+    row.id,
+    row.lowest_price_cents,
+    row.avg_last5_cents,
+    row.last_sale_at,
+  ]);
+  return encodeGzipJson(tuples);
+}
+
+const getCachedStaticCatalogEncoded = unstable_cache(
+  fetchStaticCatalogEncoded,
+  ['tradeup-catalog-static-v1'],
+  { revalidate: STATIC_CACHE_TTL_SEC, tags: [CATALOG_METADATA_TAG] },
+);
+
+const getCachedPriceQuotesEncoded = unstable_cache(
+  fetchPriceQuotesEncoded,
+  ['tradeup-catalog-quotes-v1'],
+  { revalidate: QUOTES_CACHE_TTL_SEC, tags: [CATALOG_PRICES_TAG] },
+);
+
+async function runWithDataCache<T>(cachedFn: () => Promise<T>, fallback: () => Promise<T>): Promise<T> {
+  try {
+    return await cachedFn();
+  } catch (error) {
+    // CLI scripts and unit tests invoke code outside Next.js's request store.
+    if (error instanceof Error && error.message.includes('incrementalCache missing')) {
+      return fallback();
+    }
+    throw error;
+  }
+}
+
+let cached: { catalog: Catalog; expiresAt: number } | null = null;
+let inflight: Promise<Catalog> | null = null;
+
+export async function loadCatalogRows(): Promise<CatalogRows> {
+  const [staticEncoded, quotesEncoded] = await Promise.all([
+    runWithDataCache(getCachedStaticCatalogEncoded, fetchStaticCatalogEncoded),
+    runWithDataCache(getCachedPriceQuotesEncoded, fetchPriceQuotesEncoded),
+  ]);
+  return mergeCatalogRows(
+    decodeGzipJson<StaticCatalogData>(staticEncoded),
+    decodeGzipJson<PriceQuoteTuple[]>(quotesEncoded),
+  );
 }
 
 export async function getCatalog(): Promise<Catalog> {
@@ -78,7 +213,16 @@ export async function getCatalog(): Promise<Catalog> {
   return inflight;
 }
 
-// Called after prices are written in this process so the next read sees them.
-export function invalidateCatalog(): void {
+// Called after prices or metadata are written in this process. Price writes only
+// clear this instance's RAM copy so the shared 60m Data Cache is not busted on
+// every 5-minute cron tick; metadata imports also revalidate the 24h static tag.
+export function invalidateCatalog(options: { metadata?: boolean } = {}): void {
   if (cached) cached.expiresAt = 0;
+  if (options.metadata) {
+    try {
+      revalidateTag(CATALOG_METADATA_TAG, 'max');
+    } catch {
+      // Ignore outside Next.js request context (e.g. CLI metadata import).
+    }
+  }
 }

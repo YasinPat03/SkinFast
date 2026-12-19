@@ -13,10 +13,11 @@ import { PAGE_TIMEOUT_MS, USD_CURRENCY_ID, fetchListingGroup } from '../steam/li
 import { SEARCH_PAGE_SIZE, type SearchPage, TRACKED_TYPE_TAGS, buildSearchQuery, fetchSearchPage } from '../steam/search';
 import { deriveUsdRate, type FxPair } from './fx';
 import { storeUsdRate } from './fx-store';
-import { loadGroupIds, saveGroupIds } from './group-cache';
+import { getGroupId, loadGroupIds, patchGroupIds, saveGroupIds } from './group-cache';
 import { syncListingGroup } from './group-sync';
 import { getJsonState, getStates, setState, setStates } from './state';
 import {
+  type MarketSyncCandidate,
   listSkinsWithListedVariants,
   loadMarketItemByName,
   markSkinsUnlisted,
@@ -316,18 +317,15 @@ async function loadSkips(): Promise<SkipMap> {
 // Derive Steam's FX rate when running from a non-US host: compare USD group
 // minimums from `/market/actions?q=Search` with local-currency bucket minimums
 // from the corresponding listing-group pages.
-async function calibrateCurrency(
-  groupIds: Record<string, string>,
-  log: (message: string) => void,
-): Promise<boolean> {
+async function calibrateCurrency(log: (message: string) => void): Promise<boolean> {
   const names = await pickCalibrationItems(5);
   const pairs: FxPair[] = [];
   let currencyId: number | null = null;
 
   for (const name of names) {
-    const item = await loadMarketItemByName(name);
+    const [item, cachedGroupId] = await Promise.all([loadMarketItemByName(name), getGroupId(name)]);
     if (!item) continue;
-    const target = groupIds[name] ?? pickGroupEntryVariant(item)?.marketHashName;
+    const target = cachedGroupId ?? pickGroupEntryVariant(item)?.marketHashName;
     if (!target) continue;
 
     const query = buildSearchQuery(item.weaponName, item.patternName);
@@ -388,28 +386,28 @@ export async function runMarketSync(
     lastError: null,
   };
 
-  const [skips, groupIds] = await Promise.all([loadSkips(), loadGroupIds()]);
-  let groupIdsDirty = false;
-  const queue: string[] = [];
+  const skips = await loadSkips();
+  const groupUpdates: Record<string, string> = {};
+  const groupRemovals = new Set<string>();
+  const queue: MarketSyncCandidate[] = [];
   const seen = new Set<string>();
   let queueExhausted = false;
   let consecutiveFailures = 0;
   let calibrationAttempted = false;
 
-  const nextName = async (): Promise<string | null> => {
+  const nextCandidate = async (): Promise<MarketSyncCandidate | null> => {
     while (queue.length === 0 && !queueExhausted) {
-      const names = await nextItemsForMarketSync({
+      const candidates = await nextItemsForMarketSync({
         limit: QUEUE_BATCH,
         listingsStaleHours,
         salesStaleHours,
         exclude: [...Object.keys(skips), ...seen],
-        knownGroupNames: Object.keys(groupIds),
       });
-      if (names.length < QUEUE_BATCH) queueExhausted = true;
-      for (const name of names) {
-        if (seen.has(name)) continue;
-        seen.add(name);
-        queue.push(name);
+      if (candidates.length < QUEUE_BATCH) queueExhausted = true;
+      for (const candidate of candidates) {
+        if (seen.has(candidate.name)) continue;
+        seen.add(candidate.name);
+        queue.push(candidate);
       }
     }
     return queue.shift() ?? null;
@@ -418,14 +416,14 @@ export async function runMarketSync(
   try {
     // Strictly serial: 1 request at a time, spaced by the adaptive Steam pacer.
     while (result.pagesFetched < maxFetches && Date.now() + SYNC_FETCH_RESERVE_MS <= deadline) {
-      const name = await nextName();
-      if (!name) {
+      const candidate = await nextCandidate();
+      if (!candidate) {
         result.caughtUp = queueExhausted;
         break;
       }
+      const { name, groupId: cachedGroupId } = candidate;
 
       const item = await loadMarketItemByName(name);
-      const cachedGroupId = groupIds[name];
       const target = cachedGroupId ?? (item ? pickGroupEntryVariant(item)?.marketHashName : null);
       if (!item || !target) {
         skips[name] = new Date().toISOString();
@@ -436,15 +434,15 @@ export async function runMarketSync(
         const group = await fetchListingGroup(target);
         result.pagesFetched++;
 
-        if (group.groupId && groupIds[name] !== group.groupId) {
-          groupIds[name] = group.groupId;
-          groupIdsDirty = true;
+        if (group.groupId && cachedGroupId !== group.groupId) {
+          groupUpdates[name] = group.groupId;
+          groupRemovals.delete(name);
         }
 
         let synced = await syncListingGroup(item, group, { convertAllListings: true });
         if (synced.status === 'currency_unknown' && !calibrationAttempted) {
           calibrationAttempted = true;
-          if (await calibrateCurrency(groupIds, log)) {
+          if (await calibrateCurrency(log)) {
             synced = await syncListingGroup(item, group, { convertAllListings: true });
           }
         }
@@ -463,8 +461,8 @@ export async function runMarketSync(
           if (synced.status === 'no_data') {
             result.noData++;
             if (cachedGroupId) {
-              delete groupIds[name];
-              groupIdsDirty = true;
+              delete groupUpdates[name];
+              groupRemovals.add(name);
             }
           } else {
             result.currencySkipped++;
@@ -482,8 +480,8 @@ export async function runMarketSync(
           break;
         }
         if (error instanceof SteamHttpError && error.status === 404 && cachedGroupId) {
-          delete groupIds[name];
-          groupIdsDirty = true;
+          delete groupUpdates[name];
+          groupRemovals.add(name);
         }
         result.failures++;
         skips[name] = new Date().toISOString();
@@ -495,8 +493,8 @@ export async function runMarketSync(
     await setState(SKIP_KEY, JSON.stringify(skips)).catch((error) =>
       console.error(`[market-sync] failed to save skips: ${error}`),
     );
-    if (groupIdsDirty) {
-      await saveGroupIds(groupIds).catch((error) =>
+    if (Object.keys(groupUpdates).length > 0 || groupRemovals.size > 0) {
+      await patchGroupIds(groupUpdates, [...groupRemovals]).catch((error) =>
         console.error(`[market-sync] failed to save group ids: ${error}`),
       );
     }

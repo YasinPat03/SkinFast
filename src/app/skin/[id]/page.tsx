@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import sql from '@/lib/db';
+import { cache } from 'react';
 import { isListingStale } from '@/lib/market/freshness';
 import { type DataStatus, getDataStatus } from '@/lib/market/status';
 import { type SkinRecord, type SkinVariantQuote, loadSkinDetail } from '@/lib/skins';
@@ -11,6 +11,18 @@ import { ScrambleText } from '@/components/ScrambleText';
 import TradeupResults from '@/components/TradeupResults';
 import PriceRefreshButton from '@/components/PriceRefreshButton';
 import FallbackPrice from '@/components/FallbackPrice';
+
+// Cache rendered skin pages at the edge for 5 minutes (on-demand ISR, no
+// build-time DB access); manual refreshes via POST /api/refresh-price call
+// revalidatePath() to bust this page immediately.
+export const revalidate = 300;
+export const dynamicParams = true;
+
+export function generateStaticParams() {
+  return [];
+}
+
+const getCachedSkinDetail = cache((id: string) => loadSkinDetail(id));
 
 const RARITY_COLORS: Record<string, string> = {
   rarity_common_weapon: '#b0c3d9',
@@ -61,10 +73,8 @@ function timeAgo(date: Date | string | null): string {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const skinRows = await sql<{ name: string; weapon_name: string; pattern_name: string; rarity_name: string; image_url: string | null }[]>`
-    SELECT name, weapon_name, pattern_name, rarity_name, image_url FROM skins WHERE id = ${id}
-  `;
-  const skin = skinRows[0];
+  const detail = await getCachedSkinDetail(id);
+  const skin = detail?.skin;
   if (!skin) {
     return { title: 'Skin Not Found | SkinFast' };
   }
@@ -92,7 +102,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function SkinDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const detail = await loadSkinDetail(id);
+  const detail = await getCachedSkinDetail(id);
   if (!detail) notFound();
   const { skin, variants, collections, crates } = detail;
 

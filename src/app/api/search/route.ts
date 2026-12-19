@@ -3,11 +3,15 @@ import sql from '@/lib/db';
 
 import { parseSkinQuery } from '@/lib/skin-search';
 
+const SEARCH_CACHE_HEADERS = {
+  'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+};
+
 export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams.get('q')?.trim();
 
   if (!q || q.length < 2) {
-    return NextResponse.json([]);
+    return NextResponse.json([], { headers: SEARCH_CACHE_HEADERS });
   }
 
   const { weapons, patternWords } = parseSkinQuery(q);
@@ -51,7 +55,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (conditions.length === 0) {
-    return NextResponse.json([]);
+    return NextResponse.json([], { headers: SEARCH_CACHE_HEADERS });
   }
 
   const whereClause = conditions.join(' AND ');
@@ -69,7 +73,7 @@ export async function GET(request: NextRequest) {
       [...params, patternWords.length > 0 ? `${patternWords[0]}%` : '%']
     );
 
-    return NextResponse.json(results);
+    return NextResponse.json(results, { headers: SEARCH_CACHE_HEADERS });
   } catch (error) {
     console.error('[search] Database query failed', error);
     return NextResponse.json(

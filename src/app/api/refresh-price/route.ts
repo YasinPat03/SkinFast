@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { type SkinRefreshResult, refreshSkin } from '@/lib/market/skin-refresh';
 import {
@@ -99,5 +100,12 @@ export async function POST(request: NextRequest) {
   }
 
   if (result.status === 'not_found') return NextResponse.json({ error: 'Skin not found' }, { status: 404 });
+  if (result.updated.length > 0 || result.missing.length > 0 || result.last_sold_updated.length > 0) {
+    try {
+      revalidatePath(`/skin/${skinId}`);
+    } catch {
+      // Ignore outside Next.js request context.
+    }
+  }
   return NextResponse.json(result);
 }

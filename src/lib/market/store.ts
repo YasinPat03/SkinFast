@@ -13,6 +13,7 @@
 // Only variants present in `skin_variants` are ever written.
 
 import sql from '../db';
+import { GROUP_IDS_STATE_KEY } from './group-cache';
 
 export interface ListingQuote {
   marketHashName: string;
@@ -256,25 +257,36 @@ export function pickGroupEntryVariant(item: MarketItem): MarketVariant | null {
   );
 }
 
+export interface MarketSyncCandidate {
+  name: string;
+  groupId: string | null;
+}
+
 // Skins ordered by how urgently their listings or sale histories need a refresh:
 // never-checked first, then oldest across both `prices` and `last_sold_avg`.
-// One listing-group fetch refreshes both tables at once.
+// One listing-group fetch refreshes both tables at once. Reads `steam:group_ids`
+// directly inside Postgres so callers never download the full ~90 KB map.
 export async function nextItemsForMarketSync(options: {
   limit: number;
   listingsStaleHours: number;
   salesStaleHours: number;
   exclude: string[];
-  knownGroupNames: string[];
-}): Promise<string[]> {
-  const rows = await sql<{ name: string }[]>`
-    SELECT s.name
+}): Promise<MarketSyncCandidate[]> {
+  const rows = await sql<{ name: string; group_id: string | null }[]>`
+    WITH cached_groups AS (
+      SELECT COALESCE(
+        (SELECT NULLIF(value, '')::jsonb FROM scrape_state WHERE key = ${GROUP_IDS_STATE_KEY}),
+        '{}'::jsonb
+      ) AS map
+    )
+    SELECT s.name, (SELECT map ->> s.name FROM cached_groups) AS group_id
     FROM skins s
     JOIN skin_variants sv ON sv.skin_id = s.id
     LEFT JOIN prices p ON p.market_hash_name = sv.market_hash_name
     LEFT JOIN last_sold_avg l ON l.market_hash_name = sv.market_hash_name
     WHERE NOT (s.name = ANY(${options.exclude}::text[]))
     GROUP BY s.name
-    HAVING (s.name = ANY(${options.knownGroupNames}::text[]) OR bool_or(p.lowest_price_cents > 0))
+    HAVING ((SELECT map ? s.name FROM cached_groups) OR bool_or(p.lowest_price_cents > 0))
        AND (
          bool_or(p.updated_at IS NULL)
          OR MIN(p.updated_at) FILTER (WHERE p.lowest_price_cents > 0) < NOW() - (${options.listingsStaleHours} || ' hours')::INTERVAL
@@ -290,7 +302,7 @@ export async function nextItemsForMarketSync(options: {
       s.name ASC
     LIMIT ${options.limit}
   `;
-  return rows.map((row) => row.name);
+  return rows.map((row) => ({ name: row.name, groupId: row.group_id }));
 }
 
 // Liquid skins whose listings are well-suited for deriving Steam's exchange
