@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useBackgroundPaused, useReducedMotion } from "@/lib/background-motion";
-import { BAYER_GLSL, createShaderSurface, hexToLinear } from "@/lib/shader-surface";
+import { useReducedMotion } from "@/lib/reduced-motion";
+import { BAYER_GLSL, hexToLinear, runShader } from "@/lib/shader-surface";
 import { cn } from "@/lib/utils";
 
 // Side of one dither dot in CSS pixels. The wordmark's own pixels are 2 to 4px.
 const CELL_PX = 3;
-// The field drifts slowly; more frames than this only cost battery.
-const FRAME_MS = 1000 / 24;
 // Brightness steps the dither chooses between.
 const LEVELS = 9;
 
@@ -135,58 +133,22 @@ export default function LiquidChrome({
   color2 = "#4A4A4A",
 }: LiquidChromeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  // Animation clock in ms. Kept across pauses so the field resumes where it stopped.
-  const clock = useRef(0);
-  const paused = useBackgroundPaused();
-  const reducedMotion = useReducedMotion();
-  const still = paused || reducedMotion;
+  const still = useReducedMotion();
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = canvas?.parentElement;
-    if (!canvas || !container) return;
-
-    let surface = createShaderSurface(canvas, fragmentShader, CELL_PX);
-    let frame = 0;
-    let last = 0;
-
-    const draw = () => surface?.draw({
-      uTime: (clock.current / 1000) * speed,
-      uTimeScale: timeScale,
-      uLevels: LEVELS,
-      uColor: hexToLinear(color),
-      uColor2: hexToLinear(color2),
+    if (!canvasRef.current) return;
+    return runShader(canvasRef.current, {
+      fragment: fragmentShader,
+      cellPx: CELL_PX,
+      still,
+      uniforms: (seconds) => ({
+        uTime: seconds * speed,
+        uTimeScale: timeScale,
+        uLevels: LEVELS,
+        uColor: hexToLinear(color),
+        uColor2: hexToLinear(color2),
+      }),
     });
-    const tick = (now: number) => {
-      frame = requestAnimationFrame(tick);
-      if (now - last < FRAME_MS - 1) return;
-      // Browsers stop calling back in hidden tabs; do not jump ahead on return.
-      clock.current += Math.min(now - last, 100);
-      last = now;
-      draw();
-    };
-    const restore = () => {
-      surface = createShaderSurface(canvas, fragmentShader, CELL_PX);
-      draw();
-    };
-    const keepContext = (event: Event) => event.preventDefault();
-
-    const observer = new ResizeObserver(([entry]) => {
-      surface?.resize(entry.contentRect.width, entry.contentRect.height);
-      draw();
-    });
-    observer.observe(container);
-    canvas.addEventListener("webglcontextlost", keepContext);
-    canvas.addEventListener("webglcontextrestored", restore);
-    if (!still) frame = requestAnimationFrame(tick);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      canvas.removeEventListener("webglcontextlost", keepContext);
-      canvas.removeEventListener("webglcontextrestored", restore);
-      surface?.dispose();
-    };
   }, [still, speed, timeScale, color, color2]);
 
   return (

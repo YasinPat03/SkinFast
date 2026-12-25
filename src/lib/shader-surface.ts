@@ -25,9 +25,9 @@ void main() {
   gl_Position = vec4(position, 0.0, 1.0);
 }`;
 
-export type Uniforms = Record<string, number | [number, number] | [number, number, number]>;
+type Uniforms = Record<string, number | [number, number] | [number, number, number]>;
 
-export interface ShaderSurface {
+interface ShaderSurface {
   // Fits the drawing buffer to a CSS size.
   resize(width: number, height: number): void;
   draw(uniforms: Uniforms): void;
@@ -35,7 +35,7 @@ export interface ShaderSurface {
 }
 
 // Returns null where WebGL is unavailable; callers keep their CSS fallback.
-export function createShaderSurface(canvas: HTMLCanvasElement, fragment: string, cellPx: number): ShaderSurface | null {
+function createShaderSurface(canvas: HTMLCanvasElement, fragment: string, cellPx: number): ShaderSurface | null {
   const gl = canvas.getContext('webgl', { antialias: false, depth: false, premultipliedAlpha: true, powerPreference: 'low-power' });
   if (!gl) return null;
 
@@ -91,6 +91,63 @@ export function createShaderSurface(canvas: HTMLCanvasElement, fragment: string,
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     },
+  };
+}
+
+// These surfaces drift slowly; more frames than this only cost battery.
+const FRAME_MS = 1000 / 24;
+
+// Keeps a shader filling the canvas's parent and moving while it is on screen.
+// With `still`, it draws the opening frame only. Returns the cleanup.
+export function runShader(canvas: HTMLCanvasElement, { fragment, cellPx, still, uniforms }: {
+  fragment: string;
+  cellPx: number;
+  still: boolean;
+  uniforms: (seconds: number) => Uniforms;
+}): () => void {
+  const container = canvas.parentElement;
+  if (!container) return () => {};
+
+  let surface = createShaderSurface(canvas, fragment, cellPx);
+  let frame = 0;
+  let last = 0;
+  let clock = 0;
+
+  const draw = () => surface?.draw(uniforms(clock / 1000));
+  const tick = (now: number) => {
+    frame = requestAnimationFrame(tick);
+    if (now - last < FRAME_MS - 1) return;
+    // Nothing runs in hidden tabs or off screen; do not jump ahead on return.
+    clock += Math.min(now - last, 100);
+    last = now;
+    draw();
+  };
+  const restore = () => {
+    surface = createShaderSurface(canvas, fragment, cellPx);
+    draw();
+  };
+  const keepContext = (event: Event) => event.preventDefault();
+
+  const size = new ResizeObserver(([entry]) => {
+    surface?.resize(entry.contentRect.width, entry.contentRect.height);
+    draw();
+  });
+  const visibility = new IntersectionObserver((entries) => {
+    cancelAnimationFrame(frame);
+    if (!still && entries[entries.length - 1].isIntersecting) frame = requestAnimationFrame(tick);
+  });
+  size.observe(container);
+  visibility.observe(container);
+  canvas.addEventListener('webglcontextlost', keepContext);
+  canvas.addEventListener('webglcontextrestored', restore);
+
+  return () => {
+    cancelAnimationFrame(frame);
+    size.disconnect();
+    visibility.disconnect();
+    canvas.removeEventListener('webglcontextlost', keepContext);
+    canvas.removeEventListener('webglcontextrestored', restore);
+    surface?.dispose();
   };
 }
 

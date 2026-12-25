@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { GeistPixelSquare } from "geist/font/pixel";
 import { GeistSans } from "geist/font/sans";
 import { Analytics } from "@vercel/analytics/next";
-import BackgroundToggle from "@/components/BackgroundToggle";
 import LiquidChrome from "@/components/liquid-chrome";
 import SiteHeader from "@/components/SiteHeader";
 import "./globals.css";
@@ -64,10 +63,7 @@ export default function RootLayout({
         <SiteHeader />
         <main id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">{children}</main>
         <footer className="border-t border-white/10 bg-zinc-950 px-page text-sm text-zinc-400">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-section py-item-y">
-            <p>Prices in USD from the Steam Community Market.</p>
-            <BackgroundToggle />
-          </div>
+          <p className="mx-auto max-w-6xl py-item">Prices in USD from the Steam Community Market.</p>
         </footer>
         <Analytics />
       </body>
