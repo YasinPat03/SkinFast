@@ -106,7 +106,8 @@ export default function PriceHistory({ skinId, variants }: { skinId: string; var
           <button type="button" onClick={() => { setFailed(false); setAttempt((count) => count + 1); }} className="text-action min-h-11">Load it again</button>
         </div>
       ) : !history ? (
-        <div role="status"><span className="sr-only">Loading price history…</span><Skeleton className="h-80 w-full" /></div>
+        // As tall as the chart and the line under it, so the page doesn't grow under the reader.
+        <div role="status"><span className="sr-only">Loading price history…</span><Skeleton className="h-110 w-full" /></div>
       ) : series.length < 2 ? (
         <p className="border-t border-white/10 pt-group text-base text-zinc-300">
           {!points
@@ -121,7 +122,7 @@ export default function PriceHistory({ skinId, variants }: { skinId: string; var
               <ChevronDown className="chevron size-4 text-zinc-400" />
               Show as a table
             </summary>
-            <div className="max-h-80 overflow-y-auto">
+            <div tabIndex={0} role="region" aria-label="Price history table" className="max-h-80 overflow-y-auto focus-visible:outline-2 focus-visible:outline-violet-300">
               <table className="w-full max-w-xl tabular-nums">
                 <thead className="sticky top-0 bg-zinc-950 text-zinc-400">
                   <tr>

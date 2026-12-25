@@ -14,7 +14,7 @@ import SkinImage from '@/components/SkinImage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SwitchField } from '@/components/ui/switch';
 import { formatChance, formatFloatRange, formatPrice, formatSignedPercent, formatSignedPrice, pluralize, steamListingUrl } from '@/lib/format';
-import { rarityTextColor, shortWear } from '@/lib/skin-display';
+import { WEAR_ORDER, rarityTextColor, shortWear } from '@/lib/skin-display';
 import { type Build, type BuildLine, buildHref, encodeBuild } from '@/lib/tradeup/build-url';
 import type { BuildEvaluation, BuildInput, BuildOption, BuildOutcome } from '@/lib/tradeup/types';
 
@@ -257,6 +257,11 @@ function Line({ line, input, statTrak, room, onChange }: {
   );
 }
 
+// Cleanest first, as everywhere else, so a wear sits in the same place on every row.
+function inWearOrder(versions: BuildOption['versions']): BuildOption['versions'] {
+  return [...versions].sort((a, b) => Number(a.is_souvenir) - Number(b.is_souvenir) || WEAR_ORDER.indexOf(a.wear) - WEAR_ORDER.indexOf(b.wear));
+}
+
 function Picker({ statTrak, rarityId, rarityName, isFull, onAdd }: {
   statTrak: boolean;
   // Set once the contract has a skin in it: every other one has to match.
@@ -318,39 +323,41 @@ function Picker({ statTrak, rarityId, rarityName, isFull, onAdd }: {
       {failed ? (
         <p role="alert" className="text-sm text-red-300">The skins didn’t load. Change the search to try again.</p>
       ) : !found ? (
-        <div role="status" className="space-y-related"><span className="sr-only">Loading skins…</span>{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-20 w-full" />)}</div>
+        <div role="status" className="space-y-related"><span className="sr-only">Loading skins…</span>{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-29 w-full" />)}</div>
       ) : found.options.length === 0 ? (
         <p className="text-base text-zinc-300">No {statTrak ? 'StatTrak ' : ''}skin that can go in matches that.</p>
       ) : (
         <>
-          <ul className="max-h-[36rem] divide-y divide-white/10 overflow-y-auto border-y border-white/10">
-            {found.options.map((option) => (
-              <li key={option.skin_id} className="flex items-center gap-sibling py-item text-sm">
-                <SkinImage src={option.image_url} width={64} height={48} />
-                <div className="min-w-0 flex-1 space-y-related">
-                  <p>
-                    <span className="font-medium text-white">{option.skin_name}</span>
-                    <span className="block text-zinc-400"><span style={{ color: rarityTextColor(option.rarity_id) }}>{option.rarity_name}</span>, {option.collection_name}</span>
-                  </p>
-                  <div className="flex flex-wrap gap-related tabular-nums">
-                    {option.versions.map((version) => (
-                      <button
-                        key={`${version.wear}:${version.is_souvenir}`}
-                        type="button"
-                        disabled={isFull}
-                        onClick={() => onAdd(option, version)}
-                        aria-label={`Add ${option.skin_name}, ${version.is_souvenir ? 'Souvenir ' : ''}${version.wear}, ${formatPrice(version.price_cents)}`}
-                        className="flex min-h-11 items-center gap-related rounded-lg border border-zinc-700 bg-zinc-900 px-item text-zinc-300 enabled:hover:border-violet-300 enabled:hover:text-white disabled:opacity-50"
-                      >
-                        <span className={version.is_souvenir ? 'text-yellow-300' : ''}>{version.is_souvenir && 'Souv. '}{shortWear(version.wear)}</span>
-                        <span className="text-white">{formatPrice(version.price_cents)}</span>
-                      </button>
-                    ))}
+          <div tabIndex={0} role="region" aria-label="Skins you can add" className="max-h-[36rem] overflow-y-auto border-y border-white/10 focus-visible:outline-2 focus-visible:outline-violet-300">
+            <ul className="divide-y divide-white/10">
+              {found.options.map((option) => (
+                <li key={option.skin_id} className="flex items-center gap-sibling py-item text-sm">
+                  <SkinImage src={option.image_url} width={64} height={48} />
+                  <div className="min-w-0 flex-1 space-y-related">
+                    <p>
+                      <span className="font-medium text-white">{option.skin_name}</span>
+                      <span className="block text-zinc-400"><span style={{ color: rarityTextColor(option.rarity_id) }}>{option.rarity_name}</span>, {option.collection_name}</span>
+                    </p>
+                    <div className="flex flex-wrap gap-related tabular-nums">
+                      {inWearOrder(option.versions).map((version) => (
+                        <button
+                          key={`${version.wear}:${version.is_souvenir}`}
+                          type="button"
+                          disabled={isFull}
+                          onClick={() => onAdd(option, version)}
+                          aria-label={`Add ${option.skin_name}, ${version.is_souvenir ? 'Souvenir ' : ''}${version.wear}, ${formatPrice(version.price_cents)}`}
+                          className="flex min-h-11 items-center gap-related rounded-lg border border-zinc-700 bg-zinc-900 px-item text-zinc-300 enabled:hover:border-violet-300 enabled:hover:text-white disabled:opacity-50"
+                        >
+                          <span className={version.is_souvenir ? 'text-yellow-300' : ''}>{version.is_souvenir && 'Souv. '}{shortWear(version.wear)}</span>
+                          <span className="text-white">{formatPrice(version.price_cents)}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
           <p className="text-sm text-zinc-400 tabular-nums">
             {found.total > found.options.length ? `The ${found.options.length} cheapest of ${pluralize(found.total, 'skin')}. Search to narrow it down.` : pluralize(found.total, 'skin')}
           </p>
@@ -388,34 +395,44 @@ function Result({ evaluation }: { evaluation: BuildEvaluation }) {
   const evColor = result.ev_cents >= 0 ? 'text-green-400' : 'text-red-400';
   const [evLow, evHigh] = result.ev_range_cents;
   const slow = result.outcomes.filter((outcome) => outcome.is_slow).reduce((sum, outcome) => sum + outcome.probability, 0);
-  const cost = result.full_cost_cents;
+  // Without a cost there is no gain, loss or chance of profit to speak of.
+  const cost = evaluation.cost_complete ? result.full_cost_cents : null;
+  const isEstimate = !isPartial && cost != null && !evaluation.cost_checked;
   const hasFloats = evaluation.inputs.some((input) => input.float != null);
 
   return (
     <div className="space-y-section text-sm tabular-nums">
-      <div className="space-y-group">
+      {cost == null ? (
         <div>
-          <p className="text-zinc-400">On average you {result.ev_cents >= 0 ? 'gain' : 'lose'}</p>
-          <p className={`text-3xl font-semibold ${evColor}`}>{evaluation.cost_complete ? formatPrice(Math.abs(result.ev_cents)) : '–'}</p>
-          {evaluation.cost_complete && evLow !== evHigh && (
-            <p className="mt-bound text-zinc-300">{formatSignedPrice(evLow)} to {formatSignedPrice(evHigh)}, depending on floats</p>
-          )}
+          <p className="text-zinc-400">On average you keep</p>
+          <p className="text-3xl font-semibold text-white">{formatPrice(result.expected_return_cents)}</p>
+          <p className="mt-bound text-pretty text-zinc-300">There aren’t enough copies for sale to know the cost, so we can’t say what you’d gain or lose.</p>
         </div>
-        <div className="space-y-related">
-          <OutcomeStrip label="chance of coming out ahead" segments={result.outcomes.map((outcome) => ({ share: outcome.probability, good: (outcome.net_cents ?? 0) > cost }))} />
-          <p className="text-zinc-300"><span className="font-medium text-white">{formatChance(result.profit_chance)}</span> chance of coming out ahead</p>
+      ) : (
+        <div className="space-y-group">
+          <div>
+            <p className="text-zinc-400">On average you {result.ev_cents >= 0 ? 'gain' : 'lose'}</p>
+            <p className={`text-3xl font-semibold ${evColor}`}>{formatPrice(Math.abs(result.ev_cents))}</p>
+            {evLow !== evHigh && (
+              <p className="mt-bound text-zinc-300">{formatSignedPrice(evLow)} to {formatSignedPrice(evHigh)}, depending on floats</p>
+            )}
+          </div>
+          <div className="space-y-related">
+            <OutcomeStrip label="chance of coming out ahead" segments={result.outcomes.map((outcome) => ({ share: outcome.probability, good: (outcome.net_cents ?? 0) > cost }))} />
+            <p className="text-zinc-300"><span className="font-medium text-white">{formatChance(result.profit_chance)}</span> chance of coming out ahead</p>
+          </div>
+          <dl className="space-y-related [&_dd]:text-right [&_dd]:text-white [&_dt]:text-zinc-400 [&>div]:flex [&>div]:justify-between [&>div]:gap-sibling">
+            <div><dt>{isPartial ? 'Cost, if filled the same way' : evaluation.cost_checked ? 'Cost' : 'Cost, estimated'}</dt><dd>{formatPrice(cost)}</dd></div>
+            <div><dt>You keep on average</dt><dd>{formatPrice(result.expected_return_cents)}</dd></div>
+            <div><dt>Return on cost</dt><dd>{formatSignedPercent(result.roi_percent)}</dd></div>
+          </dl>
         </div>
-        <dl className="space-y-related [&_dd]:text-right [&_dd]:text-white [&_dt]:text-zinc-400 [&>div]:flex [&>div]:justify-between [&>div]:gap-sibling">
-          <div><dt>{isPartial ? `Cost, if filled the same way` : evaluation.cost_checked ? 'Cost' : 'Cost, estimated'}</dt><dd>{evaluation.cost_complete ? formatPrice(cost) : 'Not all for sale'}</dd></div>
-          <div><dt>You keep on average</dt><dd>{formatPrice(result.expected_return_cents)}</dd></div>
-          <div><dt>Return on cost</dt><dd>{evaluation.cost_complete ? formatSignedPercent(result.roi_percent) : '–'}</dd></div>
-        </dl>
-      </div>
+      )}
 
-      {(isPartial || slow > 0 || hasFloats || !evaluation.cost_checked) && (
+      {(isPartial || slow > 0 || hasFloats || isEstimate) && (
         <div className="space-y-related">
           {isPartial && <Notice><p>{pluralize(size - filled, 'slot')} still open. Figures assume you fill them with more of the same.</p></Notice>}
-          {!isPartial && !evaluation.cost_checked && evaluation.cost_complete && <Notice><p>We haven’t read every listing yet, so the cost assumes each copy sells at the lowest price. Expect to pay more.</p></Notice>}
+          {isEstimate && <Notice><p>We haven’t read every listing yet, so the cost assumes each copy sells at the lowest price. Expect to pay more.</p></Notice>}
           {hasFloats && <Notice><p>You set floats. Copies with those floats can cost more than the cheapest ones counted here.</p></Notice>}
           {slow > 0 && <Notice><p>There’s a {formatChance(slow)} chance of a skin that sells less than once a week.</p></Notice>}
         </div>
@@ -430,24 +447,24 @@ function Result({ evaluation }: { evaluation: BuildEvaluation }) {
   );
 }
 
-function Outcome({ outcome, cost, statTrak }: { outcome: BuildOutcome; cost: number; statTrak: boolean }) {
+function Outcome({ outcome, cost, statTrak }: { outcome: BuildOutcome; cost: number | null; statTrak: boolean }) {
   const others = outcome.possible_wears.filter((wear) => wear !== outcome.wear);
-  const isAhead = (outcome.net_cents ?? 0) > cost;
+  const isAhead = cost != null && (outcome.net_cents ?? 0) > cost;
   return (
     <li className="flex items-center gap-related py-item-y">
-      <span aria-hidden className={`h-3 w-3 shrink-0 ${isAhead ? 'bg-green-400' : 'dither-fill text-zinc-500'}`} />
+      {cost != null && <span aria-hidden className={`h-3 w-3 shrink-0 ${isAhead ? 'bg-green-400' : 'dither-fill text-zinc-500'}`} />}
       <SkinImage src={outcome.image_url} width={48} height={36} />
       <div className="min-w-0 flex-1">
         <Link href={`/skin/${outcome.skin_id}`} prefetch={false} className="text-white hover:underline">{statTrak ? 'StatTrak™ ' : ''}{outcome.skin_name}</Link>
         <span className="block text-zinc-400">
           {outcome.wear}
-          {outcome.float_range && `, float ${outcome.float_range[0] === outcome.float_range[1] ? outcome.float_range[0].toFixed(4) : formatFloatRange(outcome.float_range)}`}
+          {outcome.float_range && <>, <span className="whitespace-nowrap">float {outcome.float_range[0] === outcome.float_range[1] ? outcome.float_range[0].toFixed(4) : formatFloatRange(outcome.float_range)}</span></>}
         </span>
         {others.length > 0 && <span className="block text-amber-200">Could be {others.join(' or ')}</span>}
         {outcome.price_cents == null && <span className="block text-amber-200">No recorded sales, counted as $0</span>}
       </div>
       <span className="text-right text-zinc-300">{formatChance(outcome.probability)}</span>
-      <span className={`w-20 text-right ${isAhead ? 'text-green-400' : 'text-white'}`}>{formatPrice(outcome.net_cents)}</span>
+      <span className={`w-16 text-right sm:w-20 ${isAhead ? 'text-green-400' : 'text-white'}`}>{formatPrice(outcome.net_cents)}</span>
     </li>
   );
 }

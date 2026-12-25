@@ -251,7 +251,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
             <PriceRefreshButton key={id} skinId={id} isStale={hasStalePrice} hasPrices={hasPrices} />
           </div>
           {collections.length + crates.length > 0 && (
-            <dl className="space-y-group border-t border-white/10 pt-group text-sm">
+            <dl className="grid gap-x-section gap-y-group border-t border-white/10 pt-group text-sm sm:grid-cols-2">
               <Source title={collections.length === 1 ? 'Collection' : 'Collections'} items={collections.map((item) => ({ ...item, href: `/collections/${slugOf(item.name)}` }))} />
               <Source title={crates.length === 1 ? 'Case' : 'Cases'} items={crates.map((item) => ({ ...item, href: unboxOdds.has(item.id) ? `/cases/${slugOf(item.name)}` : null }))} />
               <Unboxing odds={[...unboxOdds.values()]} />
@@ -299,9 +299,9 @@ function Source({ title, items }: { title: string; items: (NamedEntity & { href:
   return (
     <div>
       <dt className="text-zinc-400">{title}</dt>
-      <dd className="mt-bound flex flex-wrap gap-x-group gap-y-bound text-zinc-100">
+      <dd className="flex flex-wrap gap-x-group text-zinc-100">
         {items.map((item) => (
-          <span key={item.id} className="inline-flex items-center gap-related">
+          <span key={item.id} className="inline-flex min-h-11 items-center gap-related">
             <SkinImage src={item.image_url} width={28} height={28} />
             {item.href ? (
               <Link href={item.href} prefetch={false} className="inline-flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:decoration-violet-300">{item.name}</Link>
@@ -323,7 +323,7 @@ function Unboxing({ odds }: { odds: UnboxOdds[] }) {
   const best = odds.filter((entry) => entry.chance > 0).sort((a, b) => (a.costCents ?? Infinity) - (b.costCents ?? Infinity))[0];
   if (!best) return null;
   return (
-    <div>
+    <div className="col-span-full">
       <dt className="text-zinc-400">Unboxing it</dt>
       <dd className="mt-bound max-w-prose text-pretty text-zinc-100">
         One in {Math.round(1 / best.chance).toLocaleString('en-US')} openings, in any wear.

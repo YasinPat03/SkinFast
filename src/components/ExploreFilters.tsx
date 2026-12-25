@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { LoaderCircle } from '@keyline-icons/react/sharp/icons/loader-circle';
 import { Search } from '@keyline-icons/react/sharp/icons/search';
+import AmountRange, { amountProblem } from '@/components/AmountRange';
 import { type ExploreValues, exploreHref } from '@/lib/explore-url';
 
 export type SelectOptions = { value: string; label: string; group?: string }[];
 
 const TYPING_PAUSE_MS = 400;
 
-const isAmount = (text: string) => !text.trim() || (Number.isFinite(Number(text)) && Number(text) >= 0);
+const EMPTY: ExploreValues = { q: '', weapon: '', rarity: '', wear: '', kind: '', min: '', max: '', sort: '' };
 
 // The address is the source of truth here too; see LeaderboardFilters.
 export default function ExploreFilters({ applied, options }: {
@@ -40,7 +41,7 @@ export default function ExploreFilters({ applied, options }: {
   function apply(next: ExploreValues) {
     clearTimeout(typing.current);
     const url = exploreHref(next);
-    if (!isAmount(next.min) || !isAmount(next.max) || url === requestedUrl) return;
+    if (amountProblem(next.min, next.max) || url === requestedUrl) return;
     setRequestedUrl(url);
     startTransition(() => router.replace(url, { scroll: false }));
   }
@@ -51,6 +52,11 @@ export default function ExploreFilters({ applied, options }: {
     clearTimeout(typing.current);
     if (wait) typing.current = setTimeout(() => apply(next), wait);
     else apply(next);
+  }
+
+  function reset() {
+    setValues(EMPTY);
+    apply(EMPTY);
   }
 
   const hidden = showAll ? '' : 'max-sm:hidden';
@@ -71,19 +77,7 @@ export default function ExploreFilters({ applied, options }: {
     );
   };
 
-  const amount = (key: 'min' | 'max', label: string, placeholder: string) => (
-    <input
-      type="text"
-      inputMode="decimal"
-      autoComplete="off"
-      aria-label={label}
-      aria-invalid={!isAmount(values[key]) || undefined}
-      placeholder={placeholder}
-      value={values[key]}
-      onChange={(event) => change(key, event.target.value, TYPING_PAUSE_MS)}
-      className="field w-full min-w-0 tabular-nums"
-    />
-  );
+  const problem = amountProblem(values.min, values.max);
 
   return (
     <form
@@ -106,23 +100,35 @@ export default function ExploreFilters({ applied, options }: {
           />
         </span>
       </label>
-      {select('sort', 'Show first', 'sm:col-span-2')}
+      {select('sort', 'Show first', 'col-span-2')}
       {select('weapon', 'Weapon')}
       {select('rarity', 'Rarity', hidden)}
       {select('wear', 'Wear', hidden)}
       {select('kind', 'Version', hidden)}
-      <fieldset className={`min-w-0 sm:col-span-2 ${hidden}`}>
-        <legend className="mb-related text-sm text-zinc-300">Price in dollars</legend>
-        <div className="flex items-center gap-related text-sm text-zinc-400">
-          {amount('min', 'Lowest price in dollars', '0')}to{amount('max', 'Highest price in dollars', 'Any')}
-        </div>
-      </fieldset>
+      <AmountRange
+        legend="Price"
+        name="price"
+        min={values.min}
+        max={values.max}
+        problemId="price-problem"
+        onChange={(end, value) => change(end, value, TYPING_PAUSE_MS)}
+        onBlur={() => apply(values)}
+        className={`col-span-2 ${hidden}`}
+        fieldClassName="min-w-0 flex-1"
+      />
       {!showAll && (
-        <button type="button" onClick={() => setShowAll(true)} className="secondary-action col-span-full sm:hidden">More filters</button>
+        <button type="button" onClick={() => setShowAll(true)} className="secondary-action sm:hidden">More filters</button>
       )}
-      <span role="status" className="absolute top-0 right-0 text-violet-300">
-        {isPending && <><LoaderCircle className="size-5 motion-safe:animate-spin" /><span className="sr-only">Updating skins…</span></>}
-      </span>
+      {problem && <p role="alert" id="price-problem" className="col-span-full text-sm text-red-300 lg:col-span-2 lg:col-start-5">{problem}</p>}
+      <div className="absolute top-0 right-0 flex items-center gap-related text-sm">
+        <span role="status" className="text-violet-300">
+          {isPending && <><LoaderCircle className="size-5 motion-safe:animate-spin" /><span className="sr-only">Updating skins…</span></>}
+        </span>
+        {exploreHref(values) !== '/skins' && (
+          // The line is short; the area that takes a tap is not.
+          <button type="button" onClick={reset} className="text-action relative before:absolute before:-inset-3">Reset</button>
+        )}
+      </div>
     </form>
   );
 }

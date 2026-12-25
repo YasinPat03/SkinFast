@@ -175,9 +175,9 @@ function ContractRow({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
           </span>
 
           <span className="flex items-center gap-related max-lg:order-last max-lg:col-span-full">
-            <span className="w-14 shrink-0 text-sm font-medium text-white max-lg:w-24">{formatChance(entry.profit_chance)}<span aria-hidden className="font-normal text-zinc-300 lg:hidden"> profit</span></span>
+            <span className="w-14 shrink-0 text-sm font-medium text-white max-lg:w-20">{formatChance(entry.profit_chance)}<span aria-hidden className="font-normal text-zinc-300 lg:hidden"> profit</span></span>
             <OutcomeStrip label="chance of profit" segments={entry.outcomes.map((outcome) => ({ share: outcome.probability, good: outcome.net_cents > cost }))} />
-            <span className="min-w-28 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{entry.cost_checked ? 'Cost' : 'Est. cost'} {formatPrice(cost)}</span>
+            <span className="min-w-32 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{entry.cost_checked ? 'Cost' : 'Est. cost'} {formatPrice(cost)}</span>
           </span>
 
           <span className="text-right text-base text-white max-lg:hidden">

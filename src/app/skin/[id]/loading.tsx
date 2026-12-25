@@ -25,6 +25,11 @@ export default function Loading() {
         </div>
       </div>
       <div className="panel w-full max-w-6xl space-y-group p-panel">
+        <Skeleton className="h-7 w-44" />
+        <Skeleton className="h-11 w-full max-w-xl" />
+        <Skeleton className="h-104 w-full" />
+      </div>
+      <div className="panel w-full max-w-6xl space-y-group p-panel">
         <Skeleton className="h-7 w-72 max-w-full" />
         <Skeleton className="h-11 w-full max-w-xl" />
       </div>

@@ -338,7 +338,7 @@ function ComboRow({ combo, skinId, targetWear, isStatTrak }: {
                 label={lands ? 'chance to hit' : 'chance of this skin in another wear'}
                 segments={current.all_outcomes.map((outcome) => ({ share: outcome.probability, good: outcome.is_target }))}
               />
-              <span className="min-w-28 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{current.cost_checked ? 'Cost' : 'Est. cost'} {formatPrice(current.total_cost_cents)}</span>
+              <span className="min-w-32 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{current.cost_checked ? 'Cost' : 'Est. cost'} {formatPrice(current.total_cost_cents)}</span>
             </span>
             {!lands && <span className="mt-bound block text-sm text-amber-200">Gives {actualWear}, not {targetWear}</span>}
             {lands && current.requires_specific_floats && <span className="mt-bound block text-sm text-amber-200">Floats matter</span>}
@@ -409,7 +409,7 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-x-group">
             <h4 className="text-base font-medium text-white">What to buy</h4>
-            <Link href={comboHref(current, isStatTrak)} prefetch={false} className="text-action text-sm">Open in builder</Link>
+            <Link href={comboHref(current, isStatTrak)} prefetch={false} className="text-action inline-flex min-h-11 items-center text-sm">Open in builder</Link>
           </div>
           <ul className="mt-related divide-y divide-white/10">
             {current.inputs.map((input, index) => (

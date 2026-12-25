@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import CaseMethod from '@/components/CaseMethod';
+import DitherGlow from '@/components/DitherGlow';
 import Notice from '@/components/Notice';
 import SkinImage from '@/components/SkinImage';
 import SkinTile, { TileGrid } from '@/components/SkinTile';
 import { findCase, tiersOf } from '@/lib/explore';
-import { formatChance, formatPrice } from '@/lib/format';
+import { formatChance, formatPrice, formatShare } from '@/lib/format';
 import { rarityColor, rarityTextColor } from '@/lib/skin-display';
 import type { Item } from '@/lib/tradeup/catalog';
 import { getCatalog } from '@/lib/tradeup/catalog-db';
@@ -46,10 +47,14 @@ export default async function CasePage({ params }: Props) {
   return (
     <div className="flex flex-1 flex-col items-center gap-section p-page">
       <div className="panel w-full max-w-6xl overflow-clip">
-        <div className="grid gap-section p-panel lg:grid-cols-2">
-          <div className="space-y-group">
-            <SkinImage src={box.imageUrl} width={256} height={192} eager className="h-auto w-full max-w-64" />
-            <h1 className="font-pixel text-pixel-1 text-balance text-white">{box.name}</h1>
+        {/* Laid out like a skin page: what it is on the left, what it's worth on the right. */}
+        <div className="grid lg:grid-cols-2">
+          <div className="space-y-group p-panel">
+            <div className="relative -m-panel mb-0 grid place-items-center overflow-hidden p-panel">
+              <DitherGlow color={rarityColor(GOLD)} strength={0.6} className="opacity-45" />
+              <SkinImage src={box.imageUrl} width={320} height={240} eager className="relative h-auto w-full max-w-64 sm:max-w-xs" />
+            </div>
+            <h1 className="font-pixel text-pixel-1 text-balance text-white sm:text-pixel-2">{box.name}</h1>
             {lost == null ? (
               <p className="max-w-prose text-base text-pretty text-zinc-300">
                 One opening gives you {formatPrice(Math.round(value.returnCents))} back on average. We haven’t read this case’s price yet, so we can’t say what you lose.
@@ -60,14 +65,14 @@ export default async function CasePage({ params }: Props) {
               </p>
             )}
             <dl className="grid grid-cols-2 gap-group text-sm tabular-nums [&_dd]:text-xl [&_dd]:font-semibold [&_dd]:text-white [&_dt]:text-zinc-400">
-              <div><dt>Money back</dt><dd>{value.returnShare == null ? '–' : formatChance(value.returnShare)}</dd></div>
+              <div><dt>Money back</dt><dd>{value.returnShare == null ? '–' : formatShare(value.returnShare)}</dd></div>
               <div><dt>Come out ahead</dt><dd>{value.profitChance == null ? '–' : formatChance(value.profitChance)}</dd></div>
             </dl>
           </div>
 
-          <div>
-            <h2 className="text-base font-medium text-white">Where the money comes from</h2>
-            <table className="mt-related w-full text-sm tabular-nums">
+          <div className="border-white/10 p-panel max-lg:border-t lg:border-l">
+            <h2 className="font-pixel text-pixel-1 text-balance text-white">Where the money comes from</h2>
+            <table className="mt-group w-full text-sm tabular-nums">
               <thead className="border-b border-white/15 text-zinc-400">
                 <tr>
                   <th scope="col" className="py-item-y text-left font-medium">Rarity</th>

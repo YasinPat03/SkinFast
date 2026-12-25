@@ -26,6 +26,11 @@ export function formatChance(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }
 
+// A part of something that can also be more than all of it, like money back.
+export function formatShare(share: number): string {
+  return share < 1 ? formatChance(share) : `${Math.round(share * 100).toLocaleString('en-US')}%`;
+}
+
 export function formatFloatRange(range: [number, number], digits = 3): string {
   return `${range[0].toFixed(digits)}\u2013${range[1].toFixed(digits)}`;
 }

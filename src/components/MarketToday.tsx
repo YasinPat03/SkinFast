@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import SkinImage from '@/components/SkinImage';
+import { Skeleton } from '@/components/ui/skeleton';
 import { type ExploreRow, type ExploreSort, discountOf, exploreSkins } from '@/lib/explore';
 import { formatPrice, formatSignedPercent, formatSignedPrice } from '@/lib/format';
 import { getTradeupLeaderboard } from '@/lib/tradeup';
@@ -40,7 +41,7 @@ export default async function MarketToday() {
       </Column>
       <Column title="Below usual price" more="/skins?sort=discount" moreLabel="All below usual" isEmpty={cheap.length === 0}>
         {cheap.map(({ item, variant }) => (
-          <Row key={item.key} href={`/skin/${item.primarySkinId}`} image={item.imageUrl} name={item.name} detail={`${variant.wear}, usually ${formatPrice(variant.saleCents)}`} figure={formatPrice(variant.listingCents)} note={`${Math.round((discountOf(variant) ?? 0) * 100)}% below`} />
+          <Row key={item.key} href={`/skin/${item.primarySkinId}`} image={item.imageUrl} name={item.name} detail={`${variant.wear}, usually ${formatPrice(variant.saleCents)}`} figure={`${Math.round((discountOf(variant) ?? 0) * 100)}% below`} note={formatPrice(variant.listingCents)} />
         ))}
       </Column>
       <Column title="Rising this month" more="/skins?sort=rising" moreLabel="All rising" isEmpty={rising.length === 0}>
@@ -52,13 +53,29 @@ export default async function MarketToday() {
   );
 }
 
+// Stands in for the three lists, so the page keeps its length when they arrive.
+export function MarketTodaySkeleton() {
+  return (
+    <div role="status" aria-label="Loading today’s market" className="panel grid w-full max-w-6xl divide-white/10 max-lg:divide-y lg:grid-cols-3 lg:divide-x">
+      {Array.from({ length: 3 }, (_, column) => (
+        <div key={column} className="space-y-related p-panel">
+          <div className="flex h-11 items-center"><Skeleton className="h-5 w-40" /></div>
+          <div className="space-y-group">
+            {Array.from({ length: ROWS }, (_, row) => <Skeleton key={row} className="h-15 w-full" />)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Column({ title, more, moreLabel, isEmpty, children }: { title: string; more: string; moreLabel: string; isEmpty: boolean; children: ReactNode }) {
   if (isEmpty) return null;
   return (
     <section className="flex min-w-0 flex-col gap-related p-panel">
-      <div className="flex items-baseline justify-between gap-related">
+      <div className="flex items-center justify-between gap-related">
         <h2 className="text-base font-medium text-white">{title}</h2>
-        <Link href={more} className="text-action text-sm">{moreLabel}</Link>
+        <Link href={more} className="text-action inline-flex min-h-11 items-center text-sm">{moreLabel}</Link>
       </div>
       <ul className="divide-y divide-white/10">{children}</ul>
     </section>
@@ -71,10 +88,10 @@ function Row({ href, image, name, detail, figure, note }: { href: string; image:
       <Link href={href} prefetch={false} className="group/row flex items-center gap-related py-item text-sm text-zinc-400 tabular-nums">
         <SkinImage src={image} width={56} height={42} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium text-white group-hover/row:underline">{name}</span>
-          <span className="block truncate">{detail}</span>
+          <span className="block font-medium text-white group-hover/row:underline">{name}</span>
+          <span className="block">{detail}</span>
         </span>
-        <span className="text-right"><span className="block font-medium text-green-400">{figure}</span>{note}</span>
+        <span className="shrink-0 text-right"><span className="block font-medium text-green-400">{figure}</span>{note}</span>
       </Link>
     </li>
   );

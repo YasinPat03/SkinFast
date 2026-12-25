@@ -39,7 +39,8 @@ export default async function CollectionsPage() {
                 <SkinImage src={pool.imageUrl} width={56} height={56} />
                 <span className="w-full min-w-0 flex-1 space-y-bound">
                   <span className="block text-base font-medium text-white group-hover/tile:underline">{shortName(pool)}</span>
-                  <span className="block">{pluralize(skins.length, 'skin')}{sold > 0 && `, ${sold.toLocaleString('en-US')} sold a month`}</span>
+                  <span className="block">{pluralize(skins.length, 'skin')}</span>
+                  {sold > 0 && <span className="block">{sold.toLocaleString('en-US')} sold a month</span>}
                   {/* How many skins it has of each rarity, best on the left. */}
                   <span aria-hidden className="flex h-2 w-full">
                     {tiersOf(pool.tiers).map((tier) => (

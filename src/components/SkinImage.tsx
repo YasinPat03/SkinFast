@@ -20,6 +20,8 @@ export default function SkinImage({ src, alt = '', width, height, eager = false,
       height={height}
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
+      // Not every picture has these proportions; without this, rows grow as they load.
+      style={{ aspectRatio: `${width} / ${height}` }}
       className={`shrink-0 object-contain ${className}`}
     />
   );

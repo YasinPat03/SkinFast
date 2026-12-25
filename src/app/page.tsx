@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import MarketToday from '@/components/MarketToday';
+import MarketToday, { MarketTodaySkeleton } from '@/components/MarketToday';
 import SearchBar from '@/components/SearchBar';
 import { ScrambleText } from '@/components/ScrambleText';
 
@@ -20,7 +20,7 @@ export default function Home() {
         <SearchBar variant="hero" />
       </section>
       {/* The search is there at once; this follows when it is ready. */}
-      <Suspense fallback={null}><MarketToday /></Suspense>
+      <Suspense fallback={<MarketTodaySkeleton />}><MarketToday /></Suspense>
     </div>
   );
 }

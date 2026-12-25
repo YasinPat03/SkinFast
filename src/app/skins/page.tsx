@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { QuestionMark } from 'trazo-stickers';
 import ExploreFilters, { type SelectOptions } from '@/components/ExploreFilters';
 import SkinTile, { TileGrid } from '@/components/SkinTile';
 import { type ExploreKind, type ExploreRow, type ExploreSort, WEAPON_GROUPS, discountOf, exploreSkins } from '@/lib/explore';
@@ -94,6 +95,7 @@ export default async function SkinsPage({ searchParams }: { searchParams: Promis
 
         {shown.length === 0 ? (
           <div className="flex flex-col items-center gap-group border-t border-white/10 px-panel py-region text-center">
+            <QuestionMark size={96} />
             <p className="max-w-prose text-base text-balance text-zinc-200">
               {needsCounts ? 'Sale counts are still coming in, so there’s nothing to rank yet. Try another order.' : 'No skins match. Try fewer filters.'}
             </p>
