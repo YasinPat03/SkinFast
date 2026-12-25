@@ -1,6 +1,6 @@
 // Writes what one Steam listing-group page says about an item into the
-// database: lowest active listing prices, which variants have no listing, and
-// sale history for every variant—all from a single Steam page fetch.
+// database: lowest active listing prices, which variants have no listing, sale
+// history for every variant, and one order book—all from a single page fetch.
 //
 // The rule this module exists to enforce: only write what the page actually
 // established. A page with no data, or in a currency that cannot be converted
@@ -10,6 +10,8 @@ import { type ListingGroup, USD_CURRENCY_ID } from '../steam/listing-page';
 import { summarizeRecentSales } from '../steam/sales';
 import { type FxPair, deriveUsdRate } from './fx';
 import { getStoredUsdRate, storeUsdRate } from './fx-store';
+import { type MarketStats, type SkinHistory, compactHistory, marketStats } from './history';
+import { type OrderBookQuote, saveHistory, saveOrderBooks, saveStats } from './insight-store';
 import {
   type MarketItem,
   type SaleQuote,
@@ -168,6 +170,36 @@ export async function syncListingGroup(
   );
   result.listingsWritten = saved.written;
 
+  await saveInsights(item, group, usdRate);
+
   result.status = 'ok';
   return result;
+}
+
+// The rest of what the page says: how often each variant sells and at what
+// price, the history behind that, and the order book Steam chose to include.
+async function saveInsights(item: MarketItem, group: ListingGroup, usdRate: number): Promise<void> {
+  const tracked = new Set(item.variants.map((variant) => variant.marketHashName));
+  const stats = new Map<string, MarketStats>();
+  const history: SkinHistory = {};
+  for (const [marketHashName, sales] of group.histories) {
+    if (!tracked.has(marketHashName) || sales.length === 0) continue;
+    history[marketHashName] = compactHistory(sales, usdRate);
+    const summary = marketStats(sales, usdRate);
+    if (summary) stats.set(marketHashName, summary);
+  }
+
+  const books: OrderBookQuote[] = [];
+  for (const [marketHashName, book] of group.orderbooks) {
+    if (!tracked.has(marketHashName) || book.currencyId !== group.currencyId) continue;
+    books.push({
+      marketHashName,
+      asks: book.askUnits.map((minor) => Math.max(1, Math.round(minor * usdRate))),
+      listings: book.sellOrders,
+    });
+  }
+
+  await saveStats(stats);
+  await saveHistory(item.name, history);
+  await saveOrderBooks(books);
 }

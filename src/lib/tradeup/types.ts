@@ -34,6 +34,11 @@ export interface TradeupGroupedInput {
   market_hash_name: string;
   image_url: string | null;
   quantity: number;
+  // Cost of all `quantity` copies together.
+  total_cents: number;
+  // True when that comes from the price of each copy in Steam's order book;
+  // false when every copy is assumed to cost the lowest price.
+  cost_checked: boolean;
   // True when this input's collection cannot produce the target: a cheaper
   // filler that lowers the target chance and adds its own outcomes to the pool.
   cannot_produce_target: boolean;
@@ -69,9 +74,13 @@ export interface TradeupOutcomeEvaluation {
   weapon_name: string;
   collection_name: string;
   probability: number;
-  // Average of the last 5 Steam sales of exactly `expected_wear`; null when
-  // there is no sale on record (counted as $0 in EV).
+  // What exactly `expected_wear` usually sells for; null when there is no sale
+  // on record (counted as $0 in EV).
   price_cents: number | null;
+  // What the seller keeps of that after Steam's fees.
+  net_cents: number | null;
+  // Copies sold in the last 30 days; null when not known yet.
+  sold_30d: number | null;
   last_sale_at: string | null;
   image_url: string | null;
   is_target: boolean;
@@ -93,6 +102,8 @@ export interface TradeupCombo {
   inputs: TradeupGroupedInput[];
   concrete_inputs: TradeupConcreteInput[];
   total_cost_cents: number;
+  // True when every input's cost was read from the order book.
+  cost_checked: boolean;
   // Chance of the requested skin in the requested wear.
   probability: number;
   // Chance of the requested skin in any wear.
@@ -149,7 +160,7 @@ export interface TradeupFinderResult {
     // Lowest active listing for the requested variant; null when unlisted.
     price_cents: number | null;
     has_active_listing: boolean;
-    // Last-5-sold average for the requested variant (what outcomes are valued at).
+    // What the requested variant usually sells for, before fees.
     last_sold_cents: number | null;
     image_url: string | null;
   };
@@ -190,7 +201,7 @@ export interface TradeupEligibility {
       id: string;
       name: string;
       image_url: string | null;
-      // Cheapest last-5-sold average across normal wears; null when unknown.
+      // Cheapest usual price across normal wears; null when unknown.
       cheapest_price_cents: number | null;
       // False when no normal (non-souvenir) wear of this skin is listed.
       has_active_listing: boolean;
@@ -209,8 +220,11 @@ export interface TradeupLeaderboardOutcome {
   // Outcome float range across the entry's input float range.
   float_range: [number, number];
   expected_wear: string;
-  // Last-5-sold average for expected_wear; every outcome shown has one.
+  // What expected_wear usually sells for; every outcome shown has a price.
   price_cents: number;
+  // What the seller keeps of that after Steam's fees.
+  net_cents: number;
+  sold_30d: number | null;
 }
 
 export interface TradeupLeaderboardEntry {
@@ -236,11 +250,18 @@ export interface TradeupLeaderboardEntry {
     any_float: boolean;
   };
   total_cost_cents: number;
+  // True when the cost is the sum of the actual listings, read from the order
+  // book; false when every copy is assumed to cost the lowest price.
+  cost_checked: boolean;
+  // Average return after Steam's fees.
   expected_return_cents: number;
   ev_cents: number;
   roi_percent: number;
-  // Combined probability of the outcomes valued above the total cost.
+  // Combined probability of the outcomes that bring in more than the total cost
+  // after fees.
   profit_chance: number;
+  // Combined probability of outcomes that sell less than once a week.
+  slow_chance: number;
   outcome_count: number;
   best_outcome_price_cents: number;
   outcomes: TradeupLeaderboardOutcome[];
@@ -249,4 +270,97 @@ export interface TradeupLeaderboardEntry {
 export interface TradeupLeaderboardResult {
   entries: TradeupLeaderboardEntry[];
   total_matches: number;
+}
+
+// ── Contract builder ────────────────────────────────────────────────
+
+export interface BuildInput {
+  // Which line of the request this is; unusable lines are left out.
+  line: number;
+  skin_id: string;
+  skin_name: string;
+  image_url: string | null;
+  wear_name: string;
+  is_souvenir: boolean;
+  market_hash_name: string;
+  collection_name: string;
+  quantity: number;
+  float: number | null;
+  // The floats this skin can have in this wear, and in any wear.
+  float_range: [number, number];
+  skin_float_range: [number, number];
+  // Lowest active listing; null when nothing is listed.
+  price_cents: number | null;
+  // Cost of all copies on this line; null when that many are not for sale.
+  total_cents: number | null;
+  cost_checked: boolean;
+  // Copies for sale, when fewer than a full contract; null when there are plenty
+  // or the order book has not been read.
+  for_sale: number | null;
+}
+
+// A range of average floats (each measured from 0 to 1 inside its skin's own
+// range) over which the contract returns about the same.
+export interface BuildFloatStep {
+  range: [number, number];
+  return_cents: number;
+  // The contract as it stands lies in this range.
+  current: boolean;
+}
+
+export interface BuildOutcome {
+  skin_id: string;
+  skin_name: string;
+  image_url: string | null;
+  rarity_id: string;
+  collection_name: string;
+  probability: number;
+  wear: string;
+  possible_wears: string[];
+  // Null for unpainted knives, which have no float to speak of.
+  float_range: [number, number] | null;
+  price_cents: number | null;
+  net_cents: number | null;
+  sold_30d: number | null;
+  is_slow: boolean;
+  listed: boolean;
+}
+
+export interface BuildEvaluation {
+  stattrak: boolean;
+  size: number;
+  filled: number;
+  input_rarity_id: string | null;
+  input_rarity_name: string | null;
+  inputs: BuildInput[];
+  // What had to be left out, and why.
+  problems: string[];
+  cost_cents: number;
+  // False when some input is not for sale in the number asked for.
+  cost_complete: boolean;
+  cost_checked: boolean;
+  avg_normalized: [number, number] | null;
+  // Figures for a full contract; while slots are open, as if the rest were
+  // filled in the same proportions.
+  result: {
+    expected_return_cents: number;
+    ev_cents: number;
+    ev_range_cents: [number, number];
+    roi_percent: number;
+    profit_chance: number;
+    full_cost_cents: number;
+    float_steps: BuildFloatStep[];
+    outcomes: BuildOutcome[];
+  } | null;
+}
+
+export interface BuildOption {
+  skin_id: string;
+  skin_name: string;
+  image_url: string | null;
+  rarity_id: string;
+  rarity_name: string;
+  collection_name: string;
+  float_range: [number, number];
+  versions: { wear: string; is_souvenir: boolean; price_cents: number }[];
 }

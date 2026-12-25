@@ -6,6 +6,7 @@ import {
   type Item,
   type Pool,
   type Variant,
+  costOf,
   poolDisplayName,
 } from './catalog';
 import { type OutcomeChance, outcomeWearAt, priceOutcomes, spreadOver } from './contract';
@@ -122,6 +123,28 @@ function slotFloats(slots: ComboSlot[], envelope: Interval, point: number): { fl
   });
 }
 
+// Fill in what each group of copies costs. When fewer are for sale than the
+// contract needs, the missing ones are counted at the price of the dearest one:
+// only contracts the visitor spelled out get this far, and they may own some.
+function priceInputs(grouped: Map<string, TradeupGroupedInput>, slots: ComboSlot[]): { cents: number; checked: boolean } {
+  const variants = new Map(slots.map((slot) => [slot.variant.marketHashName, slot.variant]));
+  let cents = 0;
+  let checked = true;
+  for (const group of grouped.values()) {
+    const variant = variants.get(group.market_hash_name)!;
+    let lot = costOf(variant, group.quantity);
+    if (!lot && variant.asks) {
+      const known = costOf(variant, variant.asks.length)!;
+      lot = { cents: known.cents + variant.asks[variant.asks.length - 1] * (group.quantity - variant.asks.length), checked: false };
+    }
+    group.total_cents = lot?.cents ?? 0;
+    group.cost_checked = lot?.checked ?? false;
+    cents += group.total_cents;
+    checked &&= group.cost_checked;
+  }
+  return { cents, checked };
+}
+
 export function assembleCombo(args: {
   shape: ContractShape;
   target: Item;
@@ -136,9 +159,6 @@ export function assembleCombo(args: {
 
   const priced = priceOutcomes(chances, shape, placement.point);
   const spread = spreadOver(chances, shape, placement.allowed ?? { lo: placement.point, hi: placement.point });
-
-  let totalCost = 0;
-  for (const slot of slots) totalCost += slot.variant.listingCents ?? 0;
 
   const targetProbability = chances.find((chance) => chance.item.key === target.key)?.probability ?? 0;
   const probability = lands ? targetProbability : 0;
@@ -190,9 +210,13 @@ export function assembleCombo(args: {
       market_hash_name: slot.variant.marketHashName,
       image_url: slot.item.imageUrl,
       quantity: 1,
+      total_cents: 0,
+      cost_checked: false,
       cannot_produce_target: !slot.hitsTarget,
     });
   }
+
+  const { cents: totalCost, checked: costChecked } = priceInputs(grouped, slots);
 
   const outcomes: TradeupOutcomeEvaluation[] = priced.outcomes
     .map((outcome) => {
@@ -204,6 +228,8 @@ export function assembleCombo(args: {
         collection_name: outcome.poolName,
         probability: round4(outcome.probability),
         price_cents: outcome.saleCents,
+        net_cents: outcome.netCents,
+        sold_30d: outcome.variant?.sold30d ?? null,
         last_sale_at: outcome.variant?.lastSaleAt ?? null,
         image_url: outcome.item.imageUrl,
         is_target: outcome.item.key === target.key,
@@ -230,6 +256,7 @@ export function assembleCombo(args: {
     inputs: [...grouped.values()],
     concrete_inputs: concreteInputs,
     total_cost_cents: totalCost,
+    cost_checked: costChecked,
     probability: round4(probability),
     target_skin_probability: round4(targetProbability),
     target_matches_requested_wear: lands,

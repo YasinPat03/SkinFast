@@ -12,7 +12,9 @@ import { SwitchField } from '@/components/ui/switch';
 import { Segment, SegmentedControl } from '@/components/ui/toggle-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatChance, formatFloatRange, formatPrice, formatSignedPrice, pluralize, steamListingUrl } from '@/lib/format';
+import { SLOW_SALES_PER_MONTH } from '@/lib/market/pace';
 import { WEAR_ORDER, shortWear } from '@/lib/skin-display';
+import { buildHref } from '@/lib/tradeup/build-url';
 import type {
   FloatMode,
   RequestedWearInfo,
@@ -48,7 +50,7 @@ function describeSkew(unlisted: number, unpriced: number): string {
   return parts.join(' and ');
 }
 
-// A last sale this old means the "last 5 sold" figure may not reflect today's market.
+// A last sale this old means the usual price may not reflect today's market.
 const OLD_SALE_DAYS = 30;
 
 function saleAge(iso: string | null): { days: number; label: string } | null {
@@ -222,7 +224,8 @@ export default function TradeupResults({
         </summary>
         <div className="max-w-prose space-y-related pb-item">
           <p>Cost per hit is the contract cost divided by the chance of getting this skin in the wear you want: what one success costs on average.</p>
-          <p>Expected value is what the outcomes are worth on average, minus the cost. Each outcome is priced at the average of its last five sales in that wear. Steam fees are left out.</p>
+          <p>Expected value is what you keep on average after selling the result, minus the cost. Steam takes about 13% of every sale. Each outcome is priced at the middle of up to 15 recent sales in that wear.</p>
+          <p>Cost adds up the price of each copy you’d buy where we’ve read Steam’s listings one by one. Where it says estimate, it assumes every copy costs the lowest price, so expect to pay more.</p>
           <p>Contracts work with any float in the listed wears unless you include specific floats. With those, the cheapest listing may not qualify.</p>
         </div>
       </details>
@@ -335,13 +338,16 @@ function ComboRow({ combo, skinId, targetWear, isStatTrak }: {
                 label={lands ? 'chance to hit' : 'chance of this skin in another wear'}
                 segments={current.all_outcomes.map((outcome) => ({ share: outcome.probability, good: outcome.is_target }))}
               />
-              <span className="min-w-28 shrink-0 text-right text-sm text-zinc-300 lg:hidden">Cost {formatPrice(current.total_cost_cents)}</span>
+              <span className="min-w-28 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{current.cost_checked ? 'Cost' : 'Est. cost'} {formatPrice(current.total_cost_cents)}</span>
             </span>
             {!lands && <span className="mt-bound block text-sm text-amber-200">Gives {actualWear}, not {targetWear}</span>}
             {lands && current.requires_specific_floats && <span className="mt-bound block text-sm text-amber-200">Floats matter</span>}
           </span>
 
-          <span className="text-right text-base text-zinc-200 max-lg:hidden"><span className="sr-only">Cost </span>{formatPrice(current.total_cost_cents)}</span>
+          <span className="text-right text-base text-zinc-200 max-lg:hidden">
+            <span className="sr-only">Cost </span>{formatPrice(current.total_cost_cents)}
+            {!current.cost_checked && <span className="block text-sm text-zinc-400">estimate</span>}
+          </span>
           <span className="text-right text-base font-semibold text-white">
             <span className="sr-only">Cost per hit </span>{formatPrice(current.cost_per_attempt_cents)}
             <span aria-hidden className="block text-sm font-normal text-zinc-300 lg:hidden">per hit</span>
@@ -401,7 +407,10 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
 
       <div className="grid gap-section lg:grid-cols-2">
         <div>
-          <h4 className="text-base font-medium text-white">What to buy</h4>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-group">
+            <h4 className="text-base font-medium text-white">What to buy</h4>
+            <Link href={comboHref(current, isStatTrak)} prefetch={false} className="text-action text-sm">Open in builder</Link>
+          </div>
           <ul className="mt-related divide-y divide-white/10">
             {current.inputs.map((input, index) => (
               <li key={`${input.market_hash_name}:${input.collection_id}:${index}`} className="py-item-y text-sm">
@@ -411,7 +420,7 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
                     {input.quantity}× {withStatTrak(input.skin_name, isStatTrak)}
                     <span className="block text-zinc-400">{input.is_souvenir ? 'Souvenir ' : ''}{input.wear_name}, {input.collection_name}</span>
                   </span>
-                  <span className="text-right">{formatPrice(input.price_cents)}<span className="block text-zinc-400">each</span></span>
+                  <span className="text-right">{formatPrice(input.total_cents)}{input.quantity > 1 && <span className="block text-zinc-400">from {formatPrice(input.price_cents)}</span>}</span>
                   <ArrowUpRight className="size-4 shrink-0 text-zinc-400" /><span className="sr-only">On Steam (opens in a new tab)</span>
                 </a>
                 {input.cannot_produce_target && (
@@ -423,7 +432,7 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
         </div>
 
         <div>
-          <h4 className="text-base font-medium text-white">What you can get</h4>
+          <h4 className="text-base font-medium text-white">What you can get, and keep after fees</h4>
           <ul className="mt-related divide-y divide-white/10">
             {current.all_outcomes.map((outcome, index) => (
               <OutcomeRow key={`${outcome.skin_id}:${index}`} outcome={outcome} isStatTrak={isStatTrak} />
@@ -442,16 +451,30 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
   );
 }
 
+// Floats only travel along where they matter, so the link stays short.
+function comboHref(combo: TradeupCombo, isStatTrak: boolean): string {
+  const useFloats = combo.float_source === 'exact' || combo.requires_specific_floats;
+  const lines = useFloats
+    ? combo.concrete_inputs.map((input) => ({
+        skinId: input.skin_id, wear: input.wear_name, souvenir: input.is_souvenir, quantity: 1, float: input.input_float,
+      }))
+    : combo.inputs.map((input) => ({
+        skinId: input.skin_id, wear: input.wear_name, souvenir: input.is_souvenir, quantity: input.quantity, float: null,
+      }));
+  return buildHref({ statTrak: isStatTrak, lines });
+}
+
 function OutcomeRow({ outcome, isStatTrak }: { outcome: TradeupOutcomeEvaluation; isStatTrak: boolean }) {
   const otherWears = outcome.possible_wears.filter((wear) => wear !== outcome.expected_wear);
   const otherUnlisted = outcome.unlisted_wears.filter((wear) => wear !== outcome.expected_wear);
   const sale = outcome.price_cents != null ? saleAge(outcome.last_sale_at) : null;
+  const isSlow = outcome.sold_30d != null && outcome.sold_30d > 0 && outcome.sold_30d < SLOW_SALES_PER_MONTH;
   const cautions = [
     otherWears.length > 0 && `Could be ${otherWears.join(' or ')}, depending on floats`,
     !outcome.has_active_listing && 'None listed',
     otherUnlisted.length > 0 && `None listed in ${otherUnlisted.join(' or ')}`,
     outcome.price_cents == null && 'No recorded sales',
-    sale && sale.days > OLD_SALE_DAYS && `Last sold ${sale.label}`,
+    sale && sale.days > OLD_SALE_DAYS ? `Last sold ${sale.label}` : isSlow && `About ${outcome.sold_30d} sold a month`,
   ].filter((caution): caution is string => Boolean(caution));
 
   return (
@@ -466,7 +489,7 @@ function OutcomeRow({ outcome, isStatTrak }: { outcome: TradeupOutcomeEvaluation
         {cautions.map((caution) => <span key={caution} className="block text-amber-200">{caution}</span>)}
       </div>
       <span className="w-14 text-right text-zinc-300">{formatChance(outcome.probability)}</span>
-      <span className="w-20 text-right text-white">{formatPrice(outcome.price_cents)}</span>
+      <span className="w-20 text-right text-white">{formatPrice(outcome.net_cents)}</span>
     </li>
   );
 }

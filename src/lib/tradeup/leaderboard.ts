@@ -10,11 +10,13 @@
 
 import {
   type Catalog,
+  costOf,
   inputVariantsOf,
   outcomesOf,
   poolDisplayName,
   shapesForInputRarity,
 } from './catalog';
+import { SLOW_SALES_PER_MONTH } from '../market/pace';
 import { round4, round5 } from './combo';
 import { constantWearPieces, outcomeDistribution, priceOutcomes } from './contract';
 import { midpoint, outputFloat, wearNormalizedRange, width } from './float';
@@ -41,7 +43,9 @@ export function buildLeaderboard(catalog: Catalog): TradeupLeaderboardEntry[] {
 
           for (const variant of inputVariantsOf(item, shape)) {
             const wearRange = wearNormalizedRange(variant.wear, item.minFloat, item.maxFloat);
-            if (!wearRange || variant.listingCents == null) continue;
+            const lot = costOf(variant, shape.size);
+            // Without enough copies for sale there is no contract to offer.
+            if (!wearRange || variant.listingCents == null || !lot) continue;
 
             const pieces = constantWearPieces(chances, wearRange);
             pieces.forEach((piece, pieceIndex) => {
@@ -50,11 +54,11 @@ export function buildLeaderboard(catalog: Catalog): TradeupLeaderboardEntry[] {
 
               const priced = priceOutcomes(chances, shape, midpoint(piece));
               // Every possible outcome must be actively listed and have a
-              // recorded last-5-sold price; anything else is excluded rather
+              // recorded sale price; anything else is excluded rather
               // than shown with a skewed EV.
               if (priced.hasUnlistedOutcomes || priced.hasUnpricedOutcomes) return;
 
-              const totalCost = variant.listingCents! * shape.size;
+              const totalCost = lot.cents;
               const outcomes: TradeupLeaderboardOutcome[] = priced.outcomes
                 .map((outcome) => ({
                   skin_id: outcome.item.primarySkinId,
@@ -70,8 +74,10 @@ export function buildLeaderboard(catalog: Catalog): TradeupLeaderboardEntry[] {
                       ]) as [number, number],
                   expected_wear: outcome.wear,
                   price_cents: outcome.saleCents!,
+                  net_cents: outcome.netCents!,
+                  sold_30d: outcome.variant?.sold30d ?? null,
                 }))
-                .sort((a, b) => b.price_cents - a.price_cents);
+                .sort((a, b) => b.net_cents - a.net_cents);
 
               const ev = Math.round(priced.expectedReturnCents - totalCost);
               entries.push({
@@ -100,11 +106,16 @@ export function buildLeaderboard(catalog: Catalog): TradeupLeaderboardEntry[] {
                   any_float: anyFloat,
                 },
                 total_cost_cents: totalCost,
+                cost_checked: lot.checked,
                 expected_return_cents: Math.round(priced.expectedReturnCents),
                 ev_cents: ev,
                 roi_percent: totalCost > 0 ? Math.round((ev / totalCost) * 10000) / 100 : 0,
                 profit_chance: round4(priced.outcomes.reduce(
-                  (sum, outcome) => (outcome.saleCents! > totalCost ? sum + outcome.probability : sum),
+                  (sum, outcome) => (outcome.netCents! > totalCost ? sum + outcome.probability : sum),
+                  0,
+                )),
+                slow_chance: round4(priced.outcomes.reduce(
+                  (sum, outcome) => ((outcome.variant?.sold30d ?? Infinity) < SLOW_SALES_PER_MONTH ? sum + outcome.probability : sum),
                   0,
                 )),
                 outcome_count: outcomes.length,

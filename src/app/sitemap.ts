@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
 import sql from '@/lib/db';
+import { casesOf, collectionsOf, slugOf } from '@/lib/explore';
+import { getCatalog } from '@/lib/tradeup/catalog-db';
 
 // Built per request, not at build time: prerendering it made every deploy
 // depend on the database being reachable from the build machine, and a bad
@@ -21,7 +23,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'daily',
       priority: 0.9,
     },
+    ...['/skins', '/cases', '/collections', '/tradeups/build'].map((path) => ({
+      url: `${baseUrl}${path}`,
+      changeFrequency: 'daily' as const,
+      priority: 0.8,
+    })),
   ];
+
+  const catalog = await getCatalog();
+  const browsePages: MetadataRoute.Sitemap = [
+    ...casesOf(catalog).map((box) => `/cases/${slugOf(box.name)}`),
+    ...collectionsOf(catalog).map((pool) => `/collections/${slugOf(pool.name)}`),
+  ].map((path) => ({ url: `${baseUrl}${path}`, changeFrequency: 'daily', priority: 0.8 }));
 
   // All skin pages
   const skins = await sql<{ id: string }[]>`SELECT id FROM skins`;
@@ -31,5 +44,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  return [...staticPages, ...skinPages];
+  return [...staticPages, ...browsePages, ...skinPages];
 }

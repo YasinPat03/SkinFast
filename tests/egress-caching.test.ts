@@ -123,6 +123,11 @@ test('gzip-encoded static metadata and dynamic quotes stay well below Next.js 2 
     100 + ((i * 37) % 50000),
     95 + ((i * 41) % 50000),
     `2026-12-${String((i % 28) + 1).padStart(2, '0')}`,
+    97 + ((i * 43) % 50000),
+    (i * 7) % 3000,
+    ((i * 13) % 400) / 10 - 20,
+    // One order book per skin, plus those of the best contracts.
+    ...(i % 7 === 0 ? [Array.from({ length: 10 }, (_, copy) => 100 + ((i * 37) % 50000) + copy * ((i % 9) + 1))] : []),
   ]);
 
   const staticRawBytes = Buffer.byteLength(JSON.stringify(staticPayload));

@@ -5,15 +5,17 @@ import { ChevronDown } from '@keyline-icons/react/sharp/icons/chevron-down';
 import { isListingStale } from '@/lib/market/freshness';
 import { type DataStatus, getDataStatus } from '@/lib/market/status';
 import { type NamedEntity, type SkinVariantQuote, loadSkinDetail } from '@/lib/skins';
-import { getTradeupEligibility } from '@/lib/tradeup';
+import { type UnboxOdds, getTradeupEligibility, getUnboxOdds } from '@/lib/tradeup';
 import { notFound } from 'next/navigation';
 import DataStatusNotice from '@/components/DataStatusNotice';
 import DitherGlow from '@/components/DitherGlow';
 import PriceRefreshButton from '@/components/PriceRefreshButton';
+import PriceHistory, { type HistoryVariant } from '@/components/PriceHistory';
 import SkinImage from '@/components/SkinImage';
 import TradeupResults from '@/components/TradeupResults';
 import WearScale from '@/components/WearScale';
 import { formatPrice, pluralize, steamListingUrl } from '@/lib/format';
+import { slugOf } from '@/lib/explore';
 import { WEAR_ORDER, rarityColor, rarityTextColor, splitSkinName } from '@/lib/skin-display';
 
 // Cache rendered skin pages at the edge for 5 minutes (on-demand ISR, no
@@ -120,8 +122,9 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
   // Refresh on view when any variant's listing state is old (6h when listed, 24h when not)
   const hasStalePrice = variants.some((v) => isListingStale(v.updated_at, v.lowest_price_cents));
 
-  const [tradeup, dataStatus] = await Promise.all([
+  const [tradeup, unboxOdds, dataStatus] = await Promise.all([
     getTradeupEligibility(id),
+    getUnboxOdds(id),
     // The page must still render if the status query fails; the notice then says so.
     getDataStatus().catch((error): DataStatus | null => {
       console.error('[skin page] data status unavailable', error);
@@ -146,6 +149,15 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
       .filter((v) => v.is_stattrak && (v.lowest_price_cents ?? 0) > 0)
       .map((v) => v.wear_name),
   };
+
+  const historyVariants = variants.map((variant): HistoryVariant => ({
+    name: variant.market_hash_name,
+    wear: variant.wear_name,
+    kind: variant.is_souvenir ? 'Souvenir' : variant.is_stattrak ? 'StatTrak' : 'Normal',
+    listedCents: variant.lowest_price_cents,
+    usualCents: usualPrice(variant),
+    sold30d: variant.sold_30d,
+  }));
 
   const lowestPriceVariant = variants
     .filter(v => v.lowest_price_cents != null)
@@ -234,18 +246,26 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
             </table>
           )}
           <div className="text-sm text-zinc-400">
-            {hasPrices && <p>Prices open the listing on Steam. An average covers up to five recent sales.</p>}
+            {hasPrices && <p>Prices open the listing on Steam. The usual price is the middle of up to 15 recent sales.</p>}
             {oldestUpdate && <p className="mt-bound">Checked {timeAgo(oldestUpdate)}.</p>}
             <PriceRefreshButton key={id} skinId={id} isStale={hasStalePrice} hasPrices={hasPrices} />
           </div>
           {collections.length + crates.length > 0 && (
             <dl className="space-y-group border-t border-white/10 pt-group text-sm">
-              <Source title={collections.length === 1 ? 'Collection' : 'Collections'} items={collections} />
-              <Source title={crates.length === 1 ? 'Case' : 'Cases'} items={crates} />
+              <Source title={collections.length === 1 ? 'Collection' : 'Collections'} items={collections.map((item) => ({ ...item, href: `/collections/${slugOf(item.name)}` }))} />
+              <Source title={crates.length === 1 ? 'Case' : 'Cases'} items={crates.map((item) => ({ ...item, href: unboxOdds.has(item.id) ? `/cases/${slugOf(item.name)}` : null }))} />
+              <Unboxing odds={[...unboxOdds.values()]} />
             </dl>
           )}
         </div>
       </div>
+
+      {hasPrices && (
+        <section className="panel w-full max-w-6xl space-y-group p-panel">
+          <h2 className="font-pixel text-pixel-1 text-white">Price history</h2>
+          <PriceHistory skinId={id} variants={historyVariants} />
+        </section>
+      )}
 
       <section className="panel w-full max-w-6xl space-y-group p-panel">
         <div className="space-y-related">
@@ -274,7 +294,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
   );
 }
 
-function Source({ title, items }: { title: string; items: NamedEntity[] }) {
+function Source({ title, items }: { title: string; items: (NamedEntity & { href: string | null })[] }) {
   if (items.length === 0) return null;
   return (
     <div>
@@ -283,9 +303,31 @@ function Source({ title, items }: { title: string; items: NamedEntity[] }) {
         {items.map((item) => (
           <span key={item.id} className="inline-flex items-center gap-related">
             <SkinImage src={item.image_url} width={28} height={28} />
-            {item.name}
+            {item.href ? (
+              <Link href={item.href} prefetch={false} className="inline-flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:decoration-violet-300">{item.name}</Link>
+            ) : item.name}
           </span>
         ))}
+      </dd>
+    </div>
+  );
+}
+
+// Median of recent sales (see history.ts), or the older average until that is known.
+function usualPrice(variant: SkinVariantQuote): number | null {
+  return variant.usual_price_cents ?? variant.last_sold_avg_cents;
+}
+
+// What it takes on average to unbox this skin instead of buying it.
+function Unboxing({ odds }: { odds: UnboxOdds[] }) {
+  const best = odds.filter((entry) => entry.chance > 0).sort((a, b) => (a.costCents ?? Infinity) - (b.costCents ?? Infinity))[0];
+  if (!best) return null;
+  return (
+    <div>
+      <dt className="text-zinc-400">Unboxing it</dt>
+      <dd className="mt-bound max-w-prose text-pretty text-zinc-100">
+        One in {Math.round(1 / best.chance).toLocaleString('en-US')} openings, in any wear.
+        {best.costCents != null && ` That’s ${formatPrice(Math.round(best.costCents / best.chance / 100) * 100).replace('.00', '')} of cases and keys on average.`}
       </dd>
     </div>
   );
@@ -295,9 +337,9 @@ function PriceCell({ variant }: { variant: SkinVariantQuote | undefined }) {
   if (!variant) return <span className="text-base text-zinc-500"><span aria-hidden>–</span><span className="sr-only">Doesn’t exist</span></span>;
 
   const listed = variant.lowest_price_cents;
-  const average = variant.last_sold_avg_cents;
+  const usual = usualPrice(variant);
   const saleDate = formatSaleDate(variant.last_sale_at);
-  if (listed == null && average == null) return <span className="text-sm leading-6 text-zinc-400">No listings or sales</span>;
+  if (listed == null && usual == null) return <span className="text-sm leading-6 text-zinc-400">No listings or sales</span>;
 
   return (
     <>
@@ -307,18 +349,18 @@ function PriceCell({ variant }: { variant: SkinVariantQuote | undefined }) {
         rel="noreferrer"
         className={`text-base font-medium underline decoration-white/25 underline-offset-4 hover:decoration-violet-300 ${listed == null ? 'text-zinc-300' : 'text-white'}`}
       >
-        {formatPrice(listed ?? average)}
+        {formatPrice(listed ?? usual)}
         <span className="sr-only"> on Steam (opens in a new tab)</span>
       </a>
       <span className="mt-bound flex flex-wrap justify-end gap-x-related text-zinc-400">
         {listed == null ? (
           <>
-            <span>Average sale{saleDate ? `, last ${saleDate}` : ''}.</span>
+            <span>Usual price{saleDate ? `, last sold ${saleDate}` : ''}.</span>
             <span className="text-amber-200">None listed</span>
           </>
         ) : (
           <>
-            {average != null && <span>{formatPrice(average)} avg</span>}
+            {usual != null && <span>usually {formatPrice(usual)}</span>}
             {!!variant.sell_listings && <span>{variant.sell_listings.toLocaleString('en-US')} listed</span>}
           </>
         )}

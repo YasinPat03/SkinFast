@@ -260,6 +260,18 @@
   .secondary-action {
     @apply border border-zinc-700 bg-zinc-900 text-zinc-100 enabled:hover:border-violet-300 [a]:hover:border-violet-300;
   }
+  /* Text boxes and dropdowns. */
+  .field {
+    @apply h-11 rounded-lg border border-zinc-700 bg-zinc-900 px-item text-base text-white outline-none placeholder:text-zinc-400 hover:border-violet-300/60 focus:border-violet-300 focus:ring-3 focus:ring-violet-300/25 aria-invalid:border-red-400;
+  }
+  select.field {
+    @apply appearance-none truncate pr-section;
+    /* zinc-400 */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239f9fa9' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.5rem center;
+    background-repeat: no-repeat;
+    background-size: 1.25rem;
+  }
   .text-action {
     @apply text-violet-300 underline decoration-violet-300/40 underline-offset-4 hover:text-violet-200 hover:decoration-violet-200;
   }
@@ -270,23 +282,38 @@
   }
 
   /* One contract per line, with every figure in a column of its own. */
-  .contract-row, .combo-row {
+  .contract-row, .combo-row, .case-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 1.25rem;
     align-items: center;
     column-gap: var(--space-sibling);
     row-gap: var(--space-related);
   }
+  .case-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   @media (width >= 64rem) {
-    .contract-row, .combo-row {
+    .contract-row, .combo-row, .case-row {
       column-gap: var(--space-group);
     }
     .contract-row {
       grid-template-columns: 1.75rem minmax(0, 1fr) 13rem 6rem 8rem 5rem 1.25rem;
     }
+    .case-row {
+      grid-template-columns: minmax(0, 1fr) 16rem 7rem 7rem 8rem;
+    }
     .combo-row {
       grid-template-columns: minmax(0, 1fr) 13rem 6rem 7rem 8rem 1.25rem;
     }
+  }
+
+  /* Hairlines between tiles: each draws its right and bottom edge into the gap, so
+     a row that isn't full leaves nothing behind. */
+  .tile-grid {
+    gap: 1px;
+  }
+  .tile-grid > li {
+    box-shadow: 1px 0 rgb(255 255 255 / 10%), 0 1px rgb(255 255 255 / 10%);
   }
 
   /* A checkerboard of the text colour: the still, CSS-only cousin of the background dither. */

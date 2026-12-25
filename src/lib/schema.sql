@@ -87,6 +87,39 @@ CREATE TABLE IF NOT EXISTS last_sold_avg (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- What each variant usually sells for and how often, from the same sale history.
+-- Outcomes are valued at usual_cents; last_sold_avg is the fallback until a
+-- variant has a row here.
+--   usual_cents  median of recent sales (see history.ts), USD cents
+--   sold_30d     copies sold in the last 30 days
+--   change_30d   this week's median against the week a month earlier, percent;
+--                NULL = too few sales to compare
+CREATE TABLE IF NOT EXISTS market_stats (
+  market_hash_name TEXT PRIMARY KEY,
+  usual_cents INTEGER NOT NULL,
+  sold_30d INTEGER NOT NULL,
+  change_30d REAL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Price history of every variant of a skin, one row per skin name, as base64
+-- gzip (see market/history.ts). About 12 KB a row; rewritten at most daily.
+CREATE TABLE IF NOT EXISTS price_history (
+  skin_name TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- The cheapest copies for sale, one price per copy (at most 10, USD cents), from
+-- Steam's order book. Also holds cases, which have no skin_variants row.
+--   listings  copies for sale in total
+CREATE TABLE IF NOT EXISTS order_books (
+  market_hash_name TEXT PRIMARY KEY,
+  asks INTEGER[] NOT NULL,
+  listings INTEGER NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Key/value state for the background jobs: scan progress (listings:*), locks
 -- (lock:*), one health record per job (job:*), and Steam currency rates (fx:*).
 CREATE TABLE IF NOT EXISTS scrape_state (

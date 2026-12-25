@@ -12,6 +12,7 @@ import {
   runGroupDiscovery,
   runMarketSync,
 } from './market-scan';
+import { type DepthResult, runDepthCheck } from './depth';
 import { type JobHealth, recordJobRun, withLock } from './state';
 
 const DISCOVERY_LOCK = { key: 'lock:discovery', ttlMs: 6 * 60 * 1000 };
@@ -90,6 +91,20 @@ export async function runMarketSyncJob(
     },
   );
   return outcome ?? SKIPPED;
+}
+
+// Runs inside a slice that already holds the Steam lock. Order books sharpen
+// figures the site can also show without them, so a failure here is logged and
+// never stops the price sync that follows.
+export async function runDepthJob(options: Parameters<typeof runDepthCheck>[0]): Promise<DepthResult | null> {
+  try {
+    const result = await runDepthCheck(options);
+    if (result.checked.length > 0) invalidateCatalog();
+    return result;
+  } catch (error) {
+    options.log?.(`Order book check failed: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
 }
 
 export async function runMetadataJob(log?: (message: string) => void): Promise<JobOutcome<ImportStats>> {

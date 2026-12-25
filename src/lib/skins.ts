@@ -1,6 +1,7 @@
 // Read model for a skin's own page and API route.
 
 import sql from './db';
+import { loadStats } from './market/insight-store';
 import { isSouvenirPackage, withoutCraftedSouvenirs } from './souvenir';
 
 export interface SkinRecord {
@@ -34,6 +35,9 @@ export interface SkinVariantQuote {
   last_sold_sample_count: number | null;
   last_sale_at: string | null;
   last_sold_updated_at: Date | null;
+  // Median of recent sales (see history.ts) and copies sold in 30 days; null when unknown.
+  usual_price_cents: number | null;
+  sold_30d: number | null;
 }
 
 export interface NamedEntity {
@@ -58,11 +62,11 @@ export async function loadSkinDetail(id: string): Promise<SkinDetail | null> {
   const skin = skins[0];
   if (!skin) return null;
 
-  const [variants, collections, crates] = await Promise.all([
+  const [quotes, collections, crates] = await Promise.all([
     // Finish phases (Doppler etc.) are separate skins sharing one name and one
     // set of market listings, which the metadata stores under a single phase.
     // Matching on the name gives every phase's page the same price table.
-    sql<SkinVariantQuote[]>`
+    sql<Omit<SkinVariantQuote, 'usual_price_cents' | 'sold_30d'>[]>`
       SELECT sv.market_hash_name, sv.wear_name, sv.is_stattrak, sv.is_souvenir,
              CASE WHEN p.lowest_price_cents > 0 THEN p.lowest_price_cents END AS lowest_price_cents,
              p.sell_listings, p.updated_at,
@@ -91,6 +95,13 @@ export async function loadSkinDetail(id: string): Promise<SkinDetail | null> {
       ORDER BY cr.name
     `,
   ]);
+
+  const stats = await loadStats(quotes.map((quote) => quote.market_hash_name));
+  const variants = quotes.map((quote): SkinVariantQuote => ({
+    ...quote,
+    usual_price_cents: stats.get(quote.market_hash_name)?.usual_cents ?? null,
+    sold_30d: stats.get(quote.market_hash_name)?.sold_30d ?? null,
+  }));
 
   return {
     skin: {

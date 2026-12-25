@@ -23,7 +23,7 @@ function assertConsistent(combo: TradeupCombo) {
   const totalProbability = combo.all_outcomes.reduce((sum, outcome) => sum + outcome.probability, 0);
   assert.ok(Math.abs(totalProbability - 1) < 1e-3, `outcome probabilities sum to ${totalProbability}`);
 
-  const inputTotal = combo.inputs.reduce((sum, input) => sum + input.price_cents * input.quantity, 0);
+  const inputTotal = combo.inputs.reduce((sum, input) => sum + input.total_cents, 0);
   assert.equal(combo.total_cost_cents, inputTotal);
 
   if (combo.float_fit === 'miss') {
@@ -38,12 +38,12 @@ function assertConsistent(combo: TradeupCombo) {
   }
 
   const expectedReturn = combo.all_outcomes.reduce(
-    (sum, outcome) => sum + outcome.probability * (outcome.price_cents ?? 0),
+    (sum, outcome) => sum + outcome.probability * (outcome.net_cents ?? 0),
     0,
   );
   // Allow for the 4-place rounding of the probabilities used to recompute it here.
   const slack = 2 + expectedReturn * 5e-4;
-  assert.ok(Math.abs(combo.ev_cents - (expectedReturn - combo.total_cost_cents)) <= slack, 'EV = sum(p x price) - cost');
+  assert.ok(Math.abs(combo.ev_cents - (expectedReturn - combo.total_cost_cents)) <= slack, 'EV = sum(p x price after fees) - cost');
   assert.ok(combo.ev_range_cents[0] <= combo.ev_cents && combo.ev_cents <= combo.ev_range_cents[1]);
 }
 
@@ -94,7 +94,7 @@ test('a pool with no possible outcome makes the contract invalid', () => {
   assert.equal(outcomeDistribution([[catalog.pools.get('col-c')!, 5]], statTrakGold), null);
 });
 
-test('outcomes are valued at the last-5-sold average of their exact wear, never a listing', () => {
+test('outcomes are valued at past sales of their exact wear after fees, never a listing', () => {
   const catalog = fixtureCatalog((rows) => {
     setQuote(rows, 'AK-47 | Full (Field-Tested)', 999999, 2900);
     setQuote(rows, 'M4A4 | Narrow (Field-Tested)', 1500, null);
@@ -106,6 +106,7 @@ test('outcomes are valued at the last-5-sold average of their exact wear, never 
   const ak = priced.outcomes.find((outcome) => outcome.item.name === 'AK-47 | Full')!;
   assert.equal(ak.wear, 'Field-Tested');
   assert.equal(ak.saleCents, 2900);
+  assert.equal(ak.netCents, 2522);
 
   // No sale on record: the value stays unknown instead of borrowing the
   // listing price or another wear's sale price.
@@ -114,7 +115,7 @@ test('outcomes are valued at the last-5-sold average of their exact wear, never 
   assert.equal(m4.saleCents, null);
   assert.equal(m4.listed, true);
   assert.equal(priced.hasUnpricedOutcomes, true);
-  assert.equal(priced.expectedReturnCents, 0.5 * 2900);
+  assert.equal(priced.expectedReturnCents, 0.5 * 2522);
 });
 
 test('finder: the cheapest own-collection inputs win on cost per hit when floats do not bind', () => {
@@ -137,8 +138,8 @@ test('finder: the cheapest own-collection inputs win on cost per hit when floats
   assert.equal(best.total_cost_cents, 700);
   assert.equal(best.probability, 0.5);
   assert.equal(best.cost_per_attempt_cents, 1400);
-  assert.equal(best.ev_cents, 1450);
-  assert.deepEqual(best.ev_range_cents, [1450, 1450]);
+  assert.equal(best.ev_cents, 1171);
+  assert.deepEqual(best.ev_range_cents, [1171, 1171]);
   assert.equal(best.float_tolerance, 1);
   assert.equal(best.requires_specific_floats, false);
 
@@ -224,8 +225,8 @@ test('finder: fillers win when they let a cheap own input land a low-float wear'
 
   // The other own-collection outcome changes wear inside the possible float
   // range, so the EV is reported as a range.
-  assert.equal(best.ev_cents, 545);
-  assert.deepEqual(best.ev_range_cents, [350, 545]);
+  assert.equal(best.ev_cents, 439);
+  assert.deepEqual(best.ev_range_cents, [270, 439]);
   const ak = best.all_outcomes.find((outcome) => outcome.skin_name === 'AK-47 | Full')!;
   assert.deepEqual(ak.possible_wears, ['Factory New', 'Minimal Wear']);
   assert.equal(best.all_outcomes.length, 5);
@@ -249,7 +250,7 @@ test('finder: StatTrak contracts use only StatTrak inputs and StatTrak outcome p
   assert.equal(best.inputs[0].market_hash_name, 'StatTrak™ P250 | Wide (Field-Tested)');
   assert.equal(best.total_cost_cents, 2500);
   assert.equal(best.cost_per_attempt_cents, 5000);
-  assert.equal(best.ev_cents, 2550);
+  assert.equal(best.ev_cents, 1892);
   for (const combo of result.tradeups) {
     assert.ok(combo.inputs.every((input) => !input.is_souvenir && input.market_hash_name.startsWith('StatTrak™')));
   }
@@ -327,7 +328,7 @@ test('finder: 5 Coverts roll the case pool; phases are one outcome and vanilla k
   assert.equal(best.target_skin_probability, 0.25);
   assert.equal(best.cost_per_attempt_cents, 1200000);
   assert.equal(best.all_outcomes.length, 4);
-  assert.equal(best.ev_cents, -171750);
+  assert.equal(best.ev_cents, -188478);
 
   const target = best.all_outcomes.find((outcome) => outcome.is_target)!;
   assert.equal(target.skin_name, '★ Karambit | Doppler');
@@ -395,7 +396,7 @@ test('exact floats: the float decides the wear, the wear decides the listing pri
   assert.equal(landed.float_fit, 'any');
   assert.equal(landed.total_cost_cents, 1000);
   assert.equal(landed.avg_normalized_float, 0.2);
-  assert.equal(landed.ev_cents, 1150);
+  assert.equal(landed.ev_cents, 871);
   assert.equal(landed.cost_per_attempt_cents, 2000);
   assert.equal(landed.all_outcomes.find((outcome) => outcome.is_target)!.expected_float, 0.2);
 
@@ -480,8 +481,8 @@ test('leaderboard: one entry per float range in which no outcome changes wear', 
   assert.equal(wide[0].input.any_float, true);
   assert.deepEqual(wide[0].input.required_float_range, [0.15, 0.38]);
   assert.equal(wide[0].total_cost_cents, 1000);
-  assert.equal(wide[0].ev_cents, 1150);
-  assert.equal(wide[0].roi_percent, 115);
+  assert.equal(wide[0].ev_cents, 871);
+  assert.equal(wide[0].roi_percent, 87.1);
 
   // MP7 | Half (FT) spans normalized 0.30-0.76, across which the outcomes
   // change wear four times: five separate, exact entries.
@@ -491,7 +492,7 @@ test('leaderboard: one entry per float range in which no outcome changes wear', 
   assert.equal(half.length, 5);
   assert.ok(half.every((entry) => !entry.input.any_float));
   assert.deepEqual(half[0].input.required_float_range, [0.15, 0.19]);
-  assert.equal(half[0].ev_cents, 1650);
+  assert.equal(half[0].ev_cents, 1371);
   assert.deepEqual(
     half.map((entry) => entry.outcomes.find((outcome) => outcome.skin_name === 'AK-47 | Full')!.expected_wear),
     ['Field-Tested', 'Well-Worn', 'Battle-Scarred', 'Battle-Scarred', 'Battle-Scarred'],
@@ -530,10 +531,10 @@ test('leaderboard: entries tied to a float range are only listed in specific-flo
   assert.ok(bySpecific.total_matches > byWear.total_matches);
 });
 
-test('leaderboard: profit chance adds up the outcomes worth more than the contract', () => {
+test('leaderboard: profit chance adds up the outcomes that beat the cost after fees', () => {
   for (const entry of buildLeaderboard(fixtureCatalog())) {
     const expected = entry.outcomes
-      .filter((outcome) => outcome.price_cents > entry.total_cost_cents)
+      .filter((outcome) => outcome.net_cents > entry.total_cost_cents)
       .reduce((sum, outcome) => sum + outcome.probability, 0);
     assert.ok(Math.abs(entry.profit_chance - expected) < 0.001, entry.id);
   }
@@ -553,4 +554,54 @@ test('leaderboard: sorting reorders the same matches and leaves the shared list 
     }
   }
   assert.deepEqual(entries.map((entry) => entry.id), before);
+});
+
+// ── Order books ─────────────────────────────────────────────────────
+
+const setAsks = (name: string, asks: number[]) => (rows: ReturnType<typeof import('./helpers/catalog-fixture').fixtureRows>) => {
+  rows.variants.find((variant) => variant.market_hash_name === name)!.asks = asks;
+};
+
+test('leaderboard: a read order book replaces ten times the lowest price', () => {
+  const name = 'P250 | Wide (Field-Tested)';
+  const entryFor = (asks?: number[]) =>
+    buildLeaderboard(fixtureCatalog(asks && setAsks(name, asks))).find((entry) => entry.input.market_hash_name === name);
+
+  const assumed = entryFor()!;
+  assert.equal(assumed.total_cost_cents, 1000);
+  assert.equal(assumed.cost_checked, false);
+
+  const checked = entryFor([100, 100, 110, 120, 130, 140, 150, 160, 170, 180])!;
+  assert.equal(checked.total_cost_cents, 1360);
+  assert.equal(checked.cost_checked, true);
+  assert.equal(checked.ev_cents, assumed.ev_cents - 360);
+
+  // Only four for sale: there is no ten-input contract to offer.
+  assert.equal(entryFor([100, 100, 110, 120]), undefined);
+});
+
+test('finder: a mix is costed copy by copy, and never asks for more than is for sale', () => {
+  const name = 'Souvenir P250 | Wide (Field-Tested)';
+  const asks = [70, 70, 70, 70, 71, 71, 71, 71, 72];
+  const result = found(findBestTradeups(fixtureCatalog(setAsks(name, asks)), 'a-out1', 'Field-Tested', false));
+  result.tradeups.forEach(assertConsistent);
+  const uses = result.tradeups.flatMap((combo) => combo.inputs).filter((input) => input.market_hash_name === name);
+  assert.ok(uses.length > 0);
+  for (const input of uses) {
+    assert.ok(input.quantity <= asks.length);
+    assert.equal(input.total_cents, asks.slice(0, input.quantity).reduce((sum, ask) => sum + ask, 0));
+    assert.equal(input.cost_checked, true);
+  }
+});
+
+test('usual price takes over from the five-sale average once it is known', () => {
+  const catalog = fixtureCatalog((rows) => {
+    const row = rows.variants.find((variant) => variant.market_hash_name === 'AK-47 | Full (Field-Tested)')!;
+    Object.assign(row, { usual_cents: 2000, sold_30d: 2 });
+  });
+  const variant = catalog.itemBySkinId.get('a-out1')!.variants.find((entry) => entry.marketHashName === 'AK-47 | Full (Field-Tested)')!;
+  assert.equal(variant.saleCents, 2000);
+  assert.equal(variant.netCents, 1739);
+  const entry = buildLeaderboard(catalog).find((candidate) => candidate.input.market_hash_name === 'P250 | Wide (Field-Tested)')!;
+  assert.equal(entry.slow_chance, 0.5);
 });

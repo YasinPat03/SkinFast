@@ -3,6 +3,8 @@
 // (see catalog-db.ts for the queries) so the whole engine can be exercised in
 // tests without a database.
 
+import { sellerReceives } from '../market/fees';
+import { type LotCost, lotCost } from '../market/lot';
 import { VANILLA_WEAR } from './float';
 import {
   CONTRACT_SIZE,
@@ -65,6 +67,11 @@ export interface VariantRow {
   avg_last5_cents: number | null;
   sample_count: number | null;
   last_sale_at: string | null;
+  // From the market insight tables; absent until those have been filled.
+  usual_cents?: number | null;
+  sold_30d?: number | null;
+  change_30d?: number | null;
+  asks?: number[] | null;
 }
 
 export interface CatalogRows {
@@ -74,6 +81,8 @@ export interface CatalogRows {
   crates: CrateRow[];
   crateSkins: CrateSkinRow[];
   variants: VariantRow[];
+  // Lowest listing of each case, by name.
+  casePrices?: Record<string, number>;
 }
 
 // ── Model ───────────────────────────────────────────────────────────
@@ -86,8 +95,16 @@ export interface Variant {
   // Lowest active Steam listing in USD cents; null when nothing is listed.
   listingCents: number | null;
   listingCount: number | null;
-  // Average of the last 5 recorded Steam sales in USD cents; null when unknown.
+  // Price of each copy for sale, cheapest first; null when the order book has
+  // not been read lately.
+  asks: number[] | null;
+  // What a copy usually sells for in USD cents: the median of recent Steam
+  // sales, or the average of the last 5 until that is known. Null when unknown.
   saleCents: number | null;
+  // What the seller keeps of that after Steam's fees.
+  netCents: number | null;
+  sold30d: number | null;
+  change30d: number | null;
   saleSampleCount: number | null;
   lastSaleAt: string | null;
 }
@@ -113,6 +130,16 @@ export interface Item {
   variants: Variant[];
 }
 
+// A case as you open it: what is inside at each rarity, and what it costs.
+export interface CaseBox {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  tiers: Map<string, Item[]>;
+  rare: Item[];
+  priceCents: number | null;
+}
+
 // A collection, plus the knives/gloves of the case that drops it (if any).
 export interface Pool {
   id: string;
@@ -134,6 +161,7 @@ export interface Catalog {
   poolsByItem: Map<string, Pool[]>;
   // Pools whose case can produce the item as a knife/glove.
   rarePoolsByItem: Map<string, Pool[]>;
+  cases: Map<string, CaseBox>;
 }
 
 // ── Build ───────────────────────────────────────────────────────────
@@ -145,6 +173,7 @@ function positive(value: number | null | undefined): number | null {
 export function buildCatalog(rows: CatalogRows): Catalog {
   const variantsBySkin = new Map<string, Variant[]>();
   for (const row of rows.variants) {
+    const saleCents = positive(row.usual_cents) ?? positive(row.avg_last5_cents);
     const variant: Variant = {
       marketHashName: row.market_hash_name,
       wear: row.wear_name,
@@ -152,7 +181,11 @@ export function buildCatalog(rows: CatalogRows): Catalog {
       isSouvenir: row.is_souvenir,
       listingCents: positive(row.lowest_price_cents),
       listingCount: row.sell_listings,
-      saleCents: positive(row.avg_last5_cents),
+      asks: row.asks && row.asks.length > 0 ? row.asks : null,
+      saleCents,
+      netCents: saleCents == null ? null : sellerReceives(saleCents),
+      sold30d: row.sold_30d ?? null,
+      change30d: row.change_30d ?? null,
       saleSampleCount: row.sample_count,
       lastSaleAt: row.last_sale_at,
     };
@@ -243,9 +276,31 @@ export function buildCatalog(rows: CatalogRows): Catalog {
   const crateById = new Map(rows.crates.map((crate) => [crate.id, crate]));
   const rareByCrate = new Map<string, Item[]>();
   const poolsByCrate = new Map<string, Set<Pool>>();
+  const cases = new Map<string, CaseBox>();
   for (const link of rows.crateSkins) {
     const item = itemBySkinId.get(link.skin_id);
     if (!item) continue;
+
+    let box = cases.get(link.crate_id);
+    if (!box) {
+      const crate = crateById.get(link.crate_id);
+      const name = crate?.name ?? link.crate_id;
+      box = {
+        id: link.crate_id,
+        name,
+        imageUrl: crate?.image_url ?? null,
+        tiers: new Map(),
+        rare: [],
+        priceCents: positive(rows.casePrices?.[name]),
+      };
+      cases.set(link.crate_id, box);
+    }
+    if (!link.is_rare) {
+      const tier = box.tiers.get(item.rarityId);
+      if (!tier) box.tiers.set(item.rarityId, [item]);
+      else if (!tier.includes(item)) tier.push(item);
+    } else if (!box.rare.includes(item)) box.rare.push(item);
+
     if (link.is_rare) {
       const rare = rareByCrate.get(link.crate_id);
       if (!rare) rareByCrate.set(link.crate_id, [item]);
@@ -278,7 +333,7 @@ export function buildCatalog(rows: CatalogRows): Catalog {
     }
   }
 
-  return { items, itemBySkinId, pools, poolsByItem, rarePoolsByItem };
+  return { items, itemBySkinId, pools, poolsByItem, rarePoolsByItem, cases };
 }
 
 // ── Contract shape ──────────────────────────────────────────────────
@@ -364,6 +419,11 @@ export function inputVariantsOf(item: Item, shape: ContractShape): Variant[] {
       variant.wear !== VANILLA_WEAR &&
       variant.listingCents != null,
   );
+}
+
+// What it costs to buy this many copies now; null when that many are not for sale.
+export function costOf(variant: Variant, quantity: number): LotCost | null {
+  return variant.listingCents == null ? null : lotCost(variant.listingCents, variant.asks, quantity);
 }
 
 // The variant a contract hands back for an outcome at a given wear: never a

@@ -15,7 +15,7 @@
 import './env';
 import sql from '../src/lib/db';
 import { hasGroupIds } from '../src/lib/market/group-cache';
-import { runDiscoveryJob, runMarketSyncJob } from '../src/lib/market/jobs';
+import { runDepthJob, runDiscoveryJob, runMarketSyncJob } from '../src/lib/market/jobs';
 import { DISCOVERY_STATE_KEYS, SYNC_FETCH_RESERVE_MS } from '../src/lib/market/market-scan';
 import { decideSlice } from '../src/lib/market/scheduler';
 import { getStates, setStates, withLock } from '../src/lib/market/state';
@@ -97,6 +97,19 @@ async function runOneSlice(options: {
           rateLimited = true;
           retryAfterMs = outcome.result.retryAfterMs;
         }
+      }
+    }
+
+    if (choice === 'sync') {
+      const depth = await runDepthJob({
+        maxRequests: envInt('DEPTH_CHECKS_PER_RUN', 2),
+        budgetMs: deadline - Date.now() - MIN_SYNC_BUDGET_MS,
+        log: (msg) => console.log(`[depth] ${msg}`),
+      });
+      cleanRequests += depth?.requests ?? 0;
+      if (depth?.rateLimited) {
+        rateLimited = true;
+        retryAfterMs = depth.retryAfterMs;
       }
     }
 

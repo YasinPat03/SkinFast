@@ -4,24 +4,26 @@ import { ArrowUpRight } from '@keyline-icons/react/sharp/icons/arrow-up-right';
 import { RewardChest } from 'trazo-stickers';
 import DataStatusNotice from '@/components/DataStatusNotice';
 import LeaderboardFilters, { type LeaderboardFilterValues } from '@/components/LeaderboardFilters';
+import Notice from '@/components/Notice';
 import OutcomeStrip from '@/components/OutcomeStrip';
 import SkinImage from '@/components/SkinImage';
 import { formatChance, formatFloatRange, formatPrice, formatSignedPercent, formatSignedPrice, steamListingUrl } from '@/lib/format';
 import { type DataStatus, getDataStatus } from '@/lib/market/status';
 import { getTradeupLeaderboard } from '@/lib/tradeup';
+import { contractHref } from '@/lib/tradeup/build-url';
 import type { LeaderboardSort, TradeupLeaderboardEntry } from '@/lib/tradeup/types';
 
 export const metadata = {
   title: 'Best Tradeups | SkinFast',
-  description: 'Browse the best expected-value CS2 tradeup contracts using Steam Community Market price data.',
+  description: 'CS2 tradeup contracts that still pay after Steam’s fees, costed from the listings you would really buy.',
   openGraph: {
     title: 'Best CS2 Tradeup Contracts | SkinFast',
-    description: 'Browse the best expected-value CS2 tradeup contracts using Steam Community Market price data.',
+    description: 'CS2 tradeup contracts that still pay after Steam’s fees, costed from the listings you would really buy.',
   },
   twitter: {
     card: 'summary',
     title: 'Best CS2 Tradeup Contracts | SkinFast',
-    description: 'Browse the best expected-value CS2 tradeup contracts using Steam Community Market price data.',
+    description: 'CS2 tradeup contracts that still pay after Steam’s fees, costed from the listings you would really buy.',
   },
 };
 
@@ -79,7 +81,7 @@ export default async function TradeupsPage({ searchParams }: { searchParams: Pro
           <div className="space-y-related">
             <h1 className="font-pixel text-pixel-1 text-white">Best tradeups</h1>
             <p className="max-w-3xl text-base text-pretty text-zinc-300">
-              Buy ten of the same skin, or five for a knife or gloves, and trade them up. Figures leave out Steam fees.
+              Buy ten of the same skin, or five for a knife or gloves, and trade them up. Every figure is after Steam’s fees.
             </p>
           </div>
 
@@ -135,11 +137,11 @@ export default async function TradeupsPage({ searchParams }: { searchParams: Pro
             How these figures are worked out
           </summary>
           <dl className="grid gap-group px-panel pb-panel leading-6 md:grid-cols-2 [&_dd]:max-w-prose [&_dt]:font-medium [&_dt]:text-white">
-            <div><dt>Cost</dt><dd>The lowest Steam listing we have on record, times the number of skins in the contract.</dd></div>
-            <div><dt>Expected value</dt><dd>What the outcomes are worth on average, minus the cost. Each outcome is priced at the average of its last five sales.</dd></div>
-            <div><dt>Chance of profit</dt><dd>How often you’d get a skin worth more than the contract cost. In the bar, every block is one outcome.</dd></div>
+            <div><dt>Cost</dt><dd>The price of every copy you’d buy, read from Steam’s listings one by one. Each copy you take makes the next one dearer. Where it says estimate, we haven’t read them all yet and assume every copy costs the lowest price.</dd></div>
+            <div><dt>Expected value</dt><dd>What you keep on average after selling the result, minus the cost. Steam takes about 13% of every sale. Prices are the middle of up to 15 recent sales, so one odd sale can’t move them.</dd></div>
+            <div><dt>Chance of profit</dt><dd>How often you’d keep more than the contract cost after selling. In the bar, every block is one outcome.</dd></div>
             <div><dt>Specific floats</dt><dd>Contracts here work with any float in the listed wear. Turn the switch on to include ones that only work inside a float range, and check floats before buying those.</dd></div>
-            <div><dt>Left out</dt><dd>Contracts with an outcome that isn’t listed or has no recorded sale.</dd></div>
+            <div><dt>Left out</dt><dd>Contracts with an outcome that isn’t listed or has no recorded sale, and contracts where there aren’t enough copies for sale.</dd></div>
             <div><dt>Souvenirs</dt><dd>Souvenir skins can go in, but what comes out is always a normal skin.</dd></div>
           </dl>
         </details>
@@ -174,11 +176,14 @@ function ContractRow({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
 
           <span className="flex items-center gap-related max-lg:order-last max-lg:col-span-full">
             <span className="w-14 shrink-0 text-sm font-medium text-white max-lg:w-24">{formatChance(entry.profit_chance)}<span aria-hidden className="font-normal text-zinc-300 lg:hidden"> profit</span></span>
-            <OutcomeStrip label="chance of profit" segments={entry.outcomes.map((outcome) => ({ share: outcome.probability, good: outcome.price_cents > cost }))} />
-            <span className="min-w-28 shrink-0 text-right text-sm text-zinc-300 lg:hidden">Cost {formatPrice(cost)}</span>
+            <OutcomeStrip label="chance of profit" segments={entry.outcomes.map((outcome) => ({ share: outcome.probability, good: outcome.net_cents > cost }))} />
+            <span className="min-w-28 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{entry.cost_checked ? 'Cost' : 'Est. cost'} {formatPrice(cost)}</span>
           </span>
 
-          <span className="text-right text-base text-white max-lg:hidden"><span className="sr-only">Cost </span>{formatPrice(cost)}</span>
+          <span className="text-right text-base text-white max-lg:hidden">
+            <span className="sr-only">Cost </span>{formatPrice(cost)}
+            {!entry.cost_checked && <span className="block text-sm text-zinc-400">estimate</span>}
+          </span>
           <span className={`text-right text-base font-semibold ${evColor}`}>
             <span className="sr-only">Expected value </span><span aria-hidden className="text-sm font-normal text-zinc-300 lg:hidden">EV </span>{formatSignedPrice(entry.ev_cents)}
             <span className="block text-sm font-normal lg:hidden"><span className="text-zinc-300">ROI </span>{formatSignedPercent(entry.roi_percent)}</span>
@@ -195,35 +200,42 @@ function ContractRow({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
 
 function ContractDetails({ entry }: { entry: TradeupLeaderboardEntry }) {
   const { input, total_cost_cents: cost } = entry;
-  const profitable = entry.outcomes.filter((outcome) => outcome.price_cents > cost);
-  const losing = entry.outcomes.filter((outcome) => outcome.price_cents <= cost);
+  const profitable = entry.outcomes.filter((outcome) => outcome.net_cents > cost);
+  const losing = entry.outcomes.filter((outcome) => outcome.net_cents <= cost);
 
   return (
     <div className="grid gap-section border-t border-white/10 bg-white/[0.03] p-panel lg:grid-cols-[18rem_minmax(0,1fr)]">
       <div className="space-y-group">
         <h2 className="text-base font-medium text-white">What to buy</h2>
         <dl className="space-y-related text-sm [&_dd]:text-right [&_dd]:text-white [&_dt]:text-zinc-400 [&>div]:flex [&>div]:justify-between [&>div]:gap-sibling">
-          <div><dt>Price each</dt><dd>{formatPrice(input.price_cents)}</dd></div>
-          <div><dt>Total for {entry.num_inputs}</dt><dd>{formatPrice(cost)}</dd></div>
+          <div><dt>Cheapest copy</dt><dd>{formatPrice(input.price_cents)}</dd></div>
+          <div><dt>All {entry.num_inputs} copies</dt><dd>{formatPrice(cost)}</dd></div>
           <div>
             <dt>{input.any_float ? 'Float' : 'Average float'}</dt>
             <dd>{input.any_float ? `Any (${formatFloatRange(input.wear_float_range)})` : formatFloatRange(input.required_float_range)}</dd>
           </div>
-          <div><dt>Average return</dt><dd>{formatPrice(entry.expected_return_cents)}</dd></div>
+          <div><dt>You keep on average</dt><dd>{formatPrice(entry.expected_return_cents)}</dd></div>
           <div><dt>{entry.contract_type === 'gold' ? 'Case' : 'Collection'}</dt><dd>{entry.collection_name}</dd></div>
         </dl>
+        {!entry.cost_checked && (
+          <p className="text-sm text-zinc-400">The total assumes every copy costs the lowest price. Expect to pay more.</p>
+        )}
         <div className="flex flex-wrap gap-related">
           <a href={steamListingUrl(input.market_hash_name)} target="_blank" rel="noreferrer" className="primary-action">
             Buy on Steam <ArrowUpRight className="size-4" /><span className="sr-only">(opens in a new tab)</span>
           </a>
-          <Link href={`/skin/${input.skin_id}`} className="secondary-action">All prices</Link>
+          <Link href={contractHref(entry)} prefetch={false} className="secondary-action">Open in builder</Link>
+          <Link href={`/skin/${input.skin_id}`} prefetch={false} className="secondary-action">All prices</Link>
         </div>
       </div>
 
       <div className="space-y-section">
+        {entry.slow_chance > 0 && (
+          <Notice><p>There’s a {formatChance(entry.slow_chance)} chance of a skin that sells less than once a week. It could take a while to get your money back.</p></Notice>
+        )}
         {([
-          ['Worth more than the contract', profitable, 'bg-green-400'],
-          ['Worth less', losing, 'dither-fill text-zinc-500'],
+          ['You come out ahead', profitable, 'bg-green-400'],
+          ['You lose money', losing, 'dither-fill text-zinc-500'],
         ] as const).map(([title, outcomes, swatch]) => outcomes.length > 0 && (
           <div key={title}>
             <h2 className="flex items-center gap-related text-base font-medium text-white">
@@ -236,10 +248,10 @@ function ContractDetails({ entry }: { entry: TradeupLeaderboardEntry }) {
                     <SkinImage src={outcome.image_url} width={48} height={36} />
                     <span className="min-w-0 flex-1">
                       {outcome.skin_name}
-                      <span className="block text-zinc-400">{outcome.expected_wear}</span>
+                      <span className="block text-zinc-400">{outcome.expected_wear}{outcome.sold_30d != null && `, ${outcome.sold_30d.toLocaleString('en-US')} sold a month`}</span>
                     </span>
                     <span className="w-14 text-right text-zinc-300">{formatChance(outcome.probability)}</span>
-                    <span className="w-20 text-right text-white">{formatPrice(outcome.price_cents)}</span>
+                    <span className="w-20 text-right text-white">{formatPrice(outcome.net_cents)}<span className="block text-zinc-400">you keep</span></span>
                   </Link>
                 </li>
               ))}

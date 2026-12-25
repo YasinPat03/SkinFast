@@ -113,9 +113,12 @@ export interface PricedOutcome {
   float: number;
   wear: string;
   variant: Variant | null;
-  // Average of the last 5 Steam sales of exactly this variant. Never a listing
-  // price and never another wear; null when there is no sale on record.
+  // What exactly this variant usually sells for. Never a listing price and never
+  // another wear; null when there is no sale on record.
   saleCents: number | null;
+  // What the seller keeps of that after Steam's fees: the figure every return,
+  // expected value and chance of profit is based on.
+  netCents: number | null;
   // Whether exactly this variant has an active Steam listing right now.
   listed: boolean;
 }
@@ -123,7 +126,7 @@ export interface PricedOutcome {
 export interface PricedContract {
   avgNormalized: number;
   outcomes: PricedOutcome[];
-  // Sum of probability x sale price over priced outcomes (unpriced count as 0).
+  // Sum of probability x net price over priced outcomes (unpriced count as 0).
   expectedReturnCents: number;
   hasUnlistedOutcomes: boolean;
   hasUnpricedOutcomes: boolean;
@@ -143,9 +146,10 @@ export function priceOutcomes(
     const { float, wear } = outcomeWearAt(chance.item, avgNormalized);
     const variant = outcomeVariantOf(chance.item, shape, wear);
     const saleCents = variant?.saleCents ?? null;
+    const netCents = variant?.netCents ?? null;
     const listed = variant?.listingCents != null;
 
-    if (saleCents != null) expectedReturnCents += saleCents * chance.probability;
+    if (netCents != null) expectedReturnCents += netCents * chance.probability;
     else hasUnpricedOutcomes = true;
     if (!listed) hasUnlistedOutcomes = true;
 
@@ -157,6 +161,7 @@ export function priceOutcomes(
       wear,
       variant,
       saleCents,
+      netCents,
       listed,
     });
   }
@@ -223,12 +228,6 @@ export function spreadOver(chances: OutcomeChance[], shape: ContractShape, range
   }
 
   return { minReturnCents, maxReturnCents, byItem, hasUnlistedOutcomes, hasUnpricedOutcomes };
-}
-
-export function totalCostCents(slots: Slot[]): number {
-  let total = 0;
-  for (const slot of slots) total += slot.variant.listingCents ?? 0;
-  return total;
 }
 
 export function findPool(catalog: Catalog, poolId: string): Pool | null {

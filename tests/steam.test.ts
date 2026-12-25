@@ -178,10 +178,17 @@ test('orderbook: builds queryAction URL and parses response', () => {
     parseOrderbookResponse({
       data: {
         success: true,
-        data: { amtMinSellOrder: 2592, amtMaxBuyOrder: 2572, cSellOrders: 1192, cBuyOrders: 47389, eCurrency: 1 },
+        data: { amtMinSellOrder: 2592, amtMaxBuyOrder: 2572, cSellOrders: 1192, cBuyOrders: 47389, eCurrency: 1, rgCompactSellOrders: [2592, 3, 2600, 1, 2610, 400] },
       },
     }),
-    { currencyId: 1, minSellMinor: 2592, maxBuyMinor: 2572, sellOrders: 1192, buyOrders: 47389 },
+    {
+      currencyId: 1,
+      minSellMinor: 2592,
+      maxBuyMinor: 2572,
+      sellOrders: 1192,
+      buyOrders: 47389,
+      askUnits: [2592, 2592, 2592, 2600, 2610, 2610, 2610, 2610, 2610, 2610],
+    },
   );
   assert.throws(() => parseOrderbookResponse({ data: { success: false } }), SteamFormatError);
 });

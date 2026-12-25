@@ -4,6 +4,8 @@
 // every wear / StatTrak / Souvenir variant of the skin at once:
 //   - the lowest active listing (`buckets[].min_price`, 0 when nothing is listed), and
 //   - the full sale history (`histories`).
+// It also carries the full order book of the one variant Steam selects by
+// default (`orderbooks`); the others need a request each (see orderbook.ts).
 //
 // Things that have bitten this code before, and how this version handles them:
 //  - Steam has moved the embedded data twice (inline `line1` array, then
@@ -17,6 +19,7 @@
 //  - The page is 1.5-4.5 MB uncompressed and can take 20+ seconds to arrive.
 
 import { SteamFormatError, SteamHttpError, encodeMarketName, steamText } from './http';
+import { type MarketOrderbook, parseOrderbookData } from './orderbook';
 
 const LISTING_URL = 'https://steamcommunity.com/market/listings/730/';
 const GROUP_ID_RE = /^G[0-9A-F]+$/i;
@@ -51,6 +54,8 @@ export interface ListingGroup {
   currencyId: number | null;
   buckets: ListingBucket[];
   histories: Map<string, SaleBucket[]>;
+  // Usually holds a single variant.
+  orderbooks: Map<string, MarketOrderbook>;
 }
 
 interface Query {
@@ -129,6 +134,7 @@ export function parseListingGroupHtml(html: string): ListingGroup {
   }
 
   const histories = new Map<string, SaleBucket[]>();
+  const orderbooks = new Map<string, MarketOrderbook>();
   const currencies = new Set<number>();
 
   for (const query of queries) {
@@ -138,6 +144,7 @@ export function parseListingGroupHtml(html: string): ListingGroup {
     const data = asObject(query.state?.data);
     if (key[0] === 'market' && key[1] === 'orderbook' && data && typeof data.eCurrency === 'number') {
       currencies.add(data.eCurrency);
+      if (typeof key[3] === 'string') orderbooks.set(key[3], parseOrderbookData(data));
     }
 
     if (key[0] !== 'market' || key[1] !== 'pricehistory' || typeof key[3] !== 'string') continue;
@@ -172,6 +179,7 @@ export function parseListingGroupHtml(html: string): ListingGroup {
     currencyId: currencies.size === 1 ? [...currencies][0] : null,
     buckets,
     histories,
+    orderbooks,
   };
 }
 

@@ -11,6 +11,7 @@ const RARITY_COLORS: Record<string, string> = {
   rarity_ancient_weapon: '#eb4b4b',
   rarity_ancient: '#eb4b4b',
   rarity_contraband: '#e4ae39',
+  rarity_contraband_weapon: '#e4ae39',
 };
 
 export function rarityColor(rarityId: string): string {

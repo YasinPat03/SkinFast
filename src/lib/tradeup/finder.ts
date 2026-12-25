@@ -20,6 +20,7 @@ import {
   type Item,
   type Pool,
   type Variant,
+  costOf,
   inputItemsOf,
   inputVariantsOf,
   outcomeVariantOf,
@@ -246,7 +247,9 @@ function draftOf(parts: Part[], size: number, target: Item, wear: string, cache:
   let lo = 0;
   let hi = 0;
   for (const { option, quantity } of parts) {
-    costCents += option.priceCents * quantity;
+    const lot = costOf(option.variant, quantity);
+    if (!lot) return null; // not that many for sale
+    costCents += lot.cents;
     lo += option.range.lo * quantity;
     hi += option.range.hi * quantity;
   }

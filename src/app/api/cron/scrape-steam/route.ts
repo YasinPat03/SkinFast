@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { envInt, rejectUnauthorizedCron } from '@/lib/cron-auth';
 import { hasGroupIds } from '@/lib/market/group-cache';
-import { type JobOutcome, runDiscoveryJob, runMarketSyncJob } from '@/lib/market/jobs';
+import type { DepthResult } from '@/lib/market/depth';
+import { type JobOutcome, runDepthJob, runDiscoveryJob, runMarketSyncJob } from '@/lib/market/jobs';
 import {
   DISCOVERY_STATE_KEYS,
   type DiscoveryResult,
@@ -24,7 +25,8 @@ import {
 //   - `discovery` (~20 requests to `/market/actions?q=Search` once every 12h
 //     to cache every active skin's `market_bucket_group_id`), or
 //   - `sync` (serial `/market/listings/730/<groupId>` fetches updating BOTH
-//     every wear's lowest active listing AND last-5-sold average in 1 request).
+//     every wear's lowest active listing AND its sale history in 1 request),
+//     after reading a few order books for the contracts at the top of the board.
 export const maxDuration = 300;
 
 // Leaves headroom under maxDuration for the last request and final DB writes.
@@ -43,6 +45,7 @@ interface SliceReport {
   interval_ms?: number;
   cooldown_until?: string;
   discovery?: DiscoveryOutcome;
+  depth?: DepthResult | null;
   sync?: SyncOutcome;
   rate_limited?: boolean;
 }
@@ -95,6 +98,19 @@ async function runSlice(): Promise<SliceReport> {
         report.rate_limited = true;
         retryAfterMs = report.discovery.result.retryAfterMs;
       }
+    }
+  }
+
+  if (choice === 'sync') {
+    report.depth = await runDepthJob({
+      maxRequests: envInt('DEPTH_CHECKS_PER_RUN', 2),
+      budgetMs: deadline - Date.now() - MIN_SYNC_BUDGET_MS,
+      log,
+    });
+    cleanRequests += report.depth?.requests ?? 0;
+    if (report.depth?.rateLimited) {
+      report.rate_limited = true;
+      retryAfterMs = report.depth.retryAfterMs;
     }
   }
 

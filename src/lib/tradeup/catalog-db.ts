@@ -5,12 +5,13 @@
 // Static metadata (~2.6 MB raw; skins, collections, cases, variant identities)
 // changes only on the daily metadata import and is cached for 24h. Dynamic
 // price/sale quotes are queried by integer variant id for priced/sold rows only
-// (~750 KB raw) and cached for 60m, keeping Supabase egress bounded regardless
+// (~1.2 MB raw, ~400 KB gzipped) and cached for 60m, keeping Supabase egress bounded regardless
 // of serverless cold starts or request volume.
 
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import sql from '../db';
+import { whenMigrated } from '../market/insight-store';
 import { SOUVENIR_PACKAGE_SQL_PATTERN } from '../souvenir';
 import {
   type Catalog,
@@ -53,8 +54,35 @@ export interface StaticCatalogData {
   variants: StaticVariantRow[];
 }
 
-// Compact positional tuple: [variant_id, lowest_price_cents, avg_last5_cents, last_sale_at]
-export type PriceQuoteTuple = [number, number | null, number | null, string | null];
+// Compact positional tuple: [variant_id, lowest_price_cents, avg_last5_cents,
+// last_sale_at, usual_cents, sold_30d, change_30d, asks]. The last four come from
+// the insight tables and are left off when there is nothing in them.
+export type PriceQuoteTuple = [
+  id: number,
+  listing: number | null,
+  average: number | null,
+  lastSale: string | null,
+  usual?: number | null,
+  sold30d?: number | null,
+  change30d?: number | null,
+  asks?: number[] | null,
+];
+
+// Order books older than this no longer describe what is for sale.
+const ORDER_BOOK_MAX_AGE_HOURS = 24;
+
+interface QuotesPayload {
+  quotes: PriceQuoteTuple[];
+  casePrices: Record<string, number>;
+}
+
+interface InsightRow {
+  id: number;
+  usual_cents: number | null;
+  sold_30d: number | null;
+  change_30d: number | null;
+  asks: number[] | null;
+}
 
 interface QuoteRow {
   id: number;
@@ -74,6 +102,7 @@ export function decodeGzipJson<T>(encoded: string): T {
 export function mergeCatalogRows(
   staticData: StaticCatalogData,
   quotes: PriceQuoteTuple[],
+  casePrices: Record<string, number> = {},
 ): CatalogRows {
   const quotesById = new Map<number, PriceQuoteTuple>();
   for (const quote of quotes) {
@@ -93,6 +122,10 @@ export function mergeCatalogRows(
       avg_last5_cents: quote ? quote[2] : null,
       sample_count: null,
       last_sale_at: quote ? quote[3] : null,
+      usual_cents: quote?.[4],
+      sold_30d: quote?.[5],
+      change_30d: quote?.[6],
+      asks: quote?.[7],
     };
   });
 
@@ -103,6 +136,7 @@ export function mergeCatalogRows(
     crates: staticData.crates,
     crateSkins: staticData.crateSkins,
     variants,
+    casePrices,
   };
 }
 
@@ -140,7 +174,45 @@ async function fetchStaticCatalogEncoded(): Promise<string> {
 }
 
 async function fetchPriceQuotesEncoded(): Promise<string> {
-  const rows = await sql<QuoteRow[]>`
+  const [rows, insights, cases] = await Promise.all([fetchQuoteRows(), fetchInsights(), fetchCasePrices()]);
+  const insightById = new Map(insights.map((row) => [row.id, row]));
+  const quotes = rows.map((row): PriceQuoteTuple => {
+    const base = [row.id, row.lowest_price_cents, row.avg_last5_cents, row.last_sale_at] as const;
+    const more = insightById.get(row.id);
+    if (!more) return [...base];
+    const stats = [...base, more.usual_cents, more.sold_30d, more.change_30d] as const;
+    return more.asks ? [...stats, more.asks] : [...stats];
+  });
+  return encodeGzipJson({ quotes, casePrices: cases } satisfies QuotesPayload);
+}
+
+async function fetchInsights(): Promise<InsightRow[]> {
+  return whenMigrated(
+    async () => [...(await sql<InsightRow[]>`
+      SELECT sv.id, m.usual_cents, m.sold_30d, m.change_30d, b.asks
+      FROM skin_variants sv
+      LEFT JOIN market_stats m ON m.market_hash_name = sv.market_hash_name
+      LEFT JOIN order_books b ON b.market_hash_name = sv.market_hash_name
+        AND b.updated_at > NOW() - (${ORDER_BOOK_MAX_AGE_HOURS} || ' hours')::INTERVAL
+      WHERE m.market_hash_name IS NOT NULL OR b.market_hash_name IS NOT NULL
+    `)],
+    [],
+  );
+}
+
+async function fetchCasePrices(): Promise<Record<string, number>> {
+  const rows = await whenMigrated(
+    async () => [...(await sql<{ name: string; cents: number }[]>`
+      SELECT c.name, b.asks[1] AS cents FROM crates c JOIN order_books b ON b.market_hash_name = c.name
+      WHERE b.asks[1] > 0
+    `)],
+    [],
+  );
+  return Object.fromEntries(rows.map((row) => [row.name, row.cents]));
+}
+
+async function fetchQuoteRows(): Promise<QuoteRow[]> {
+  return sql<QuoteRow[]>`
     SELECT sv.id,
            CASE WHEN p.lowest_price_cents > 0 THEN p.lowest_price_cents END AS lowest_price_cents,
            CASE WHEN l.avg_last5_cents > 0 THEN l.avg_last5_cents END AS avg_last5_cents,
@@ -150,13 +222,6 @@ async function fetchPriceQuotesEncoded(): Promise<string> {
     LEFT JOIN last_sold_avg l ON l.market_hash_name = sv.market_hash_name
     WHERE p.lowest_price_cents > 0 OR l.avg_last5_cents > 0
   `;
-  const tuples: PriceQuoteTuple[] = rows.map((row) => [
-    row.id,
-    row.lowest_price_cents,
-    row.avg_last5_cents,
-    row.last_sale_at,
-  ]);
-  return encodeGzipJson(tuples);
 }
 
 const getCachedStaticCatalogEncoded = unstable_cache(
@@ -167,7 +232,7 @@ const getCachedStaticCatalogEncoded = unstable_cache(
 
 const getCachedPriceQuotesEncoded = unstable_cache(
   fetchPriceQuotesEncoded,
-  ['tradeup-catalog-quotes-v1'],
+  ['tradeup-catalog-quotes-v2'],
   { revalidate: QUOTES_CACHE_TTL_SEC, tags: [CATALOG_PRICES_TAG] },
 );
 
@@ -191,10 +256,8 @@ export async function loadCatalogRows(): Promise<CatalogRows> {
     runWithDataCache(getCachedStaticCatalogEncoded, fetchStaticCatalogEncoded),
     runWithDataCache(getCachedPriceQuotesEncoded, fetchPriceQuotesEncoded),
   ]);
-  return mergeCatalogRows(
-    decodeGzipJson<StaticCatalogData>(staticEncoded),
-    decodeGzipJson<PriceQuoteTuple[]>(quotesEncoded),
-  );
+  const { quotes, casePrices } = decodeGzipJson<QuotesPayload>(quotesEncoded);
+  return mergeCatalogRows(decodeGzipJson<StaticCatalogData>(staticEncoded), quotes, casePrices);
 }
 
 export async function getCatalog(): Promise<Catalog> {
