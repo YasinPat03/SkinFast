@@ -77,6 +77,7 @@ export default function SearchBar({ variant }: { variant: 'hero' | 'header' }) {
           document.activeElement?.matches('input, textarea, select, [contenteditable]')) return;
       event.preventDefault();
       inputRef.current?.focus();
+      setIsOpen(true);
     }
     document.addEventListener('keydown', focusSearch);
     return () => document.removeEventListener('keydown', focusSearch);
@@ -145,11 +146,6 @@ export default function SearchBar({ variant }: { variant: 'hero' | 'header' }) {
     }
   }
 
-  function open() {
-    setRecent(readRecent());
-    setIsOpen(true);
-  }
-
   function handleVisit(skin: SearchResult) {
     saveRecent(skin);
     setQuery('');
@@ -211,8 +207,10 @@ export default function SearchBar({ variant }: { variant: 'hero' | 'header' }) {
           enterKeyHint="go"
           value={query}
           onChange={(event) => changeQuery(event.target.value)}
-          onFocus={open}
-          onClick={open}
+          // Focus alone never opens the list: the home page focuses the field on
+          // load, and browsers do it again on returning to the tab.
+          onFocus={() => setRecent(readRecent())}
+          onClick={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder={hero ? 'Try “ak redline” or “karambit”…' : 'Search skins…'}
           className={`w-full rounded-xl border bg-zinc-950 text-base text-white outline-none placeholder:text-zinc-400 hover:border-violet-300/60 focus:border-violet-300 focus:ring-3 focus:ring-violet-300/25 ${
