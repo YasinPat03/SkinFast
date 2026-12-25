@@ -211,6 +211,8 @@
     color-scheme: dark;
     scrollbar-color: var(--color-zinc-700) transparent;
     scroll-padding-top: 5rem;
+    /* No bounce at the ends: it lifts the footer and shows the background below it. */
+    overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
   }
   body {

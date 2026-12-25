@@ -201,7 +201,9 @@ export default function TradeupResults({
       ) : !result ? (
         <div role="status" className="space-y-related border-t border-white/10 pt-group">
           <span className="sr-only">Finding tradeups…</span>
-          {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-16 w-full" />)}
+          {/* As tall as rows with two inputs. Results that grow the page would push the footer
+              away from someone already at the bottom; results that shrink it do not. */}
+          {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-44 w-full lg:h-28" />)}
         </div>
       ) : (
         <div aria-busy={isLoading} className={`transition-opacity duration-150 ${isLoading ? 'opacity-50' : ''}`}>

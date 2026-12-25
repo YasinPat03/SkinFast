@@ -153,7 +153,7 @@ function ContractRow({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
   const evColor = entry.ev_cents >= 0 ? 'text-green-400' : 'text-red-400';
 
   return (
-    <li className="[contain-intrinsic-size:auto_5rem] [content-visibility:auto]">
+    <li>
       <details className="tabular-nums">
         <summary className="contract-row px-panel py-item hover:bg-white/5 focus-visible:-outline-offset-2">
           <span className="text-sm text-zinc-400 max-lg:hidden"><span className="sr-only">Rank </span>{rank}</span>
