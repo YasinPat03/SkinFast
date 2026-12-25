@@ -28,8 +28,8 @@ export default function CostFilterForm({
     maxVal < minVal;
 
   return (
-    <form className="grid grid-cols-2 items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
-      <div className="space-y-2 text-sm">
+    <form className="grid grid-cols-2 items-end gap-sibling md:grid-cols-[1fr_1fr_auto]">
+      <div className="space-y-related text-sm">
         <label htmlFor="minCost" className="block text-zinc-300">Min cost ($)</label>
         <Input
           id="minCost"
@@ -44,7 +44,7 @@ export default function CostFilterForm({
         />
       </div>
 
-      <div className="space-y-2 text-sm">
+      <div className="space-y-related text-sm">
         <label htmlFor="maxCost" className="block text-zinc-300">Max cost ($)</label>
         <Input
           id="maxCost"
@@ -61,7 +61,7 @@ export default function CostFilterForm({
         />
       </div>
 
-      <div className="col-span-2 flex gap-3 md:col-span-1">
+      <div className="col-span-2 flex gap-sibling md:col-span-1">
         <button
           type="submit"
           disabled={maxInvalid}
@@ -77,7 +77,12 @@ export default function CostFilterForm({
           Reset
         </Link>
       </div>
-      <label className="col-span-full flex min-h-11 cursor-pointer items-center gap-3 text-sm text-zinc-300">
+      {maxInvalid && (
+        <p role="alert" id="rangeError" className="col-span-full text-sm text-red-300">
+          Maximum cost must be at least the minimum cost.
+        </p>
+      )}
+      <label className="col-span-full flex min-h-11 cursor-pointer items-center gap-related text-sm text-zinc-300">
         <input
           type="checkbox"
           name="floats"
@@ -93,11 +98,6 @@ export default function CostFilterForm({
           Include tradeups that need specific floats
         </span>
       </label>
-      {maxInvalid && (
-        <p role="alert" id="rangeError" className="col-span-full text-sm text-red-300">
-          Maximum cost must be at least the minimum cost.
-        </p>
-      )}
     </form>
   );
 }

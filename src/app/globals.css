@@ -4,7 +4,47 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Spacing. Every distance is a step of one 4px unit (0.25rem), named after the
+ * relationship it expresses. Use p-, m-, gap- and space- only with these names;
+ * tests/spacing.test.ts enforces it. Numeric utilities are for sizes (h-11, w-48).
+ *
+ * Proximity: how related are the two things on either side of the gap?
+ *   bound    lines or facts of one object (name + rarity, label + value)
+ *   related  parts that work as one unit (icon + text, label + field, rows of a list)
+ *   sibling  separate objects of the same kind (tiles, fields, buttons)
+ *   group    different blocks serving one topic (heading + content, filters + notice)
+ *   section  topics within a panel, or panels in a list
+ *   region   independent parts of a page
+ *
+ * Common region: the inset of a surface, by how deeply it is nested.
+ *   page > panel > card > item (item-y vertically) > tag
+ *   control is the side inset of fields and buttons; menu surrounds selectable rows.
+ *
+ * Nesting: move at least one step down each time you go one level in. What is
+ * inside a surface is never further apart than the surface is from its neighbours.
+ */
+@theme {
+  --spacing: 0.25rem;
+}
+
 @theme inline {
+  --spacing-bound: var(--space-bound);
+  --spacing-related: var(--space-related);
+  --spacing-sibling: var(--space-sibling);
+  --spacing-group: var(--space-group);
+  --spacing-section: var(--space-section);
+  --spacing-region: var(--space-region);
+
+  --spacing-page: var(--space-page);
+  --spacing-panel: var(--space-panel);
+  --spacing-card: var(--space-card);
+  --spacing-item: var(--space-item);
+  --spacing-item-y: var(--space-item-y);
+  --spacing-tag: var(--space-tag);
+  --spacing-control: var(--space-control);
+  --spacing-menu: var(--space-menu);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-pixel-square);
@@ -50,8 +90,8 @@
 
 /* Scrollbar styling */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -60,11 +100,42 @@
 
 ::-webkit-scrollbar-thumb {
   background: #3f3f46;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: #52525b;
+}
+
+:root {
+  --space-bound: --spacing(1);
+  --space-related: --spacing(2);
+  --space-sibling: --spacing(3);
+  --space-group: --spacing(4);
+  --space-section: --spacing(6);
+  --space-region: --spacing(8);
+
+  --space-page: --spacing(4);
+  --space-panel: --spacing(4);
+  --space-card: --spacing(3);
+  --space-item: --spacing(3);
+  --space-item-y: --spacing(2);
+  --space-tag: --spacing(2);
+  --space-control: --spacing(3);
+  --space-menu: --spacing(1);
+}
+
+/* Wider screens open up the outer levels; the inner ones stay put. */
+@media (width >= 40rem) {
+  :root {
+    --space-section: --spacing(8);
+    --space-region: --spacing(10);
+
+    --space-page: --spacing(8);
+    --space-panel: --spacing(6);
+    --space-card: --spacing(4);
+    --space-control: --spacing(4);
+  }
 }
 
 :root {
@@ -175,8 +246,13 @@
   }
 
   .primary-action, .secondary-action {
-    @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg px-control text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
+  /* Status label. Its 20px line matches text-sm, so it never stretches a row. */
+  .tag {
+    @apply inline-block rounded px-tag text-[10px] leading-5;
+  }
+
   .primary-action {
     @apply bg-violet-300 text-violet-950 enabled:hover:bg-violet-200;
   }

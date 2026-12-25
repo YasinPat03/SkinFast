@@ -2,16 +2,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
-    <div className="flex flex-col flex-1 items-center px-4 py-6 gap-6 sm:gap-8 sm:px-8 sm:py-8">
+    <div className="flex flex-col flex-1 items-center p-page gap-region">
       {/* SearchBar placeholder */}
       <Skeleton className="w-full max-w-6xl h-14 rounded-2xl" />
 
-      <div className="w-full max-w-6xl rounded-2xl border border-white/10 bg-zinc-950/90 p-4 tabular-nums sm:p-6">
+      <div className="flex w-full max-w-6xl flex-col gap-section rounded-2xl border border-white/10 bg-zinc-950/90 p-panel tabular-nums">
 
         {/* Skin header */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 mb-6 text-center sm:gap-6 sm:text-left">
+        <div className="flex flex-col sm:flex-row items-center gap-group text-center sm:text-left">
           <Skeleton className="w-48 h-36 flex-shrink-0 rounded" />
-          <div className="flex w-full flex-col items-center gap-2 sm:items-start">
+          <div className="flex w-full flex-col items-center gap-related sm:items-start">
             <Skeleton className="h-8 w-52 max-w-full" />
             <Skeleton className="h-4 w-24" />
             <Skeleton className="h-4 w-32" />
@@ -20,17 +20,17 @@ export default function Loading() {
         </div>
 
         {/* Price table */}
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto sm:-mx-item">
           <table className="price-table w-full text-sm max-sm:[&_tr>*]:px-0 max-sm:[&_th>div]:ml-0">
             <thead>
               <tr className="border-b border-zinc-700">
-                <th className="text-left py-2 px-3 max-sm:sr-only">
+                <th className="text-left py-item-y px-item max-sm:sr-only">
                   <Skeleton className="h-4 w-10" />
                 </th>
-                <th className="text-right py-2 px-3">
+                <th className="text-right py-item-y px-item">
                   <Skeleton className="h-4 w-14 ml-auto" />
                 </th>
-                <th className="text-right py-2 px-3">
+                <th className="text-right py-item-y px-item">
                   <Skeleton className="h-4 w-16 ml-auto" />
                 </th>
               </tr>
@@ -38,12 +38,12 @@ export default function Loading() {
             <tbody>
               {Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="border-b border-zinc-800">
-                  <th className="py-3 px-3 max-sm:pb-0">
+                  <th className="p-item max-sm:pb-0">
                     <Skeleton className="h-4 w-24" />
                   </th>
                   {[0, 1].map(column => (
-                    <td key={column} className="py-3 px-3">
-                      <div className="flex flex-col gap-1.5 sm:items-end">
+                    <td key={column} className="p-item max-sm:pt-bound">
+                      <div className="flex flex-col gap-bound sm:items-end">
                         <Skeleton className="h-4 w-16" />
                         <Skeleton className="h-3 w-24" />
                         <Skeleton className="h-3 w-14 sm:hidden" />
@@ -57,32 +57,32 @@ export default function Loading() {
         </div>
 
         {/* Collections */}
-        <div className="mt-8">
-          <Skeleton className="h-6 w-28 mb-3" />
-          <div className="flex flex-wrap gap-3">
+        <div>
+          <Skeleton className="h-6 w-28 mb-group" />
+          <div className="flex flex-wrap gap-sibling">
             <Skeleton className="h-10 w-48 rounded-lg" />
             <Skeleton className="h-10 w-40 rounded-lg" />
           </div>
         </div>
 
         {/* Cases */}
-        <div className="mt-6">
-          <Skeleton className="h-6 w-40 mb-3" />
-          <div className="flex flex-wrap gap-3">
+        <div>
+          <Skeleton className="h-6 w-40 mb-group" />
+          <div className="flex flex-wrap gap-sibling">
             <Skeleton className="h-10 w-44 rounded-lg" />
             <Skeleton className="h-10 w-36 rounded-lg" />
           </div>
         </div>
 
         {/* Tradeup section */}
-        <div className="mt-8 border-t border-zinc-700 pt-8">
-          <Skeleton className="h-6 w-44 mb-4" />
-          <div className="flex flex-wrap gap-4 mb-4">
+        <div className="flex flex-col gap-group border-t border-zinc-700 pt-section">
+          <Skeleton className="h-6 w-44" />
+          <div className="flex flex-wrap gap-sibling">
             <Skeleton className="h-9 w-36 rounded" />
             <Skeleton className="h-9 w-32 rounded" />
             <Skeleton className="h-9 w-28 rounded" />
           </div>
-          <div className="space-y-3">
+          <div className="space-y-group">
             <Skeleton className="h-10 w-full rounded-lg" />
             <Skeleton className="h-10 w-full rounded-lg" />
           </div>

@@ -54,14 +54,14 @@ export default function RootLayout({
             timeScale={0.225}
           />
         </div>
-        <header className="fixed inset-x-0 top-0 z-50 h-(--header-height) border-b border-white/10 bg-zinc-950/75 px-4 backdrop-blur-xl sm:px-8">
+        <header className="fixed inset-x-0 top-0 z-50 h-(--header-height) border-b border-white/10 bg-zinc-950/75 px-page backdrop-blur-xl">
           <div className="mx-auto flex h-full max-w-6xl items-center justify-between">
-            <Link href="/" className="flex h-11 items-center gap-1 text-xl text-white transition-colors hover:text-violet-200 sm:text-2xl">
+            <Link href="/" className="flex h-11 items-center gap-bound text-xl text-white transition-colors hover:text-violet-200 sm:text-2xl">
               <ChevronsRight aria-hidden className="size-7 text-violet-300" strokeWidth={3} />
               SkinFast
             </Link>
             <nav>
-              <Link href="/tradeups" className="flex h-11 items-center gap-2 rounded-xl border border-violet-300/25 bg-violet-300/10 px-3 text-sm font-medium text-violet-100 transition-colors hover:bg-violet-300/20 sm:px-4">
+              <Link href="/tradeups" className="flex h-11 items-center gap-related rounded-xl border border-violet-300/25 bg-violet-300/10 px-control text-sm font-medium text-violet-100 transition-colors hover:bg-violet-300/20">
                 <ChartNoAxesColumnIncreasing aria-hidden className="size-4 text-violet-300" />
                 Best Tradeups
               </Link>

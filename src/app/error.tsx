@@ -10,12 +10,12 @@ export default function Error({
   reset: () => void;
 }) {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center px-4 py-12 gap-4 text-center">
+    <div className="flex flex-col flex-1 items-center justify-center px-page py-region text-center">
       <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Something went wrong</h1>
-      <p className="text-zinc-400 text-sm max-w-md text-center">
+      <p className="mt-related text-zinc-400 text-sm max-w-md text-center">
         {error.message || 'An unexpected error occurred.'}
       </p>
-      <div className="flex flex-wrap justify-center gap-3 mt-2">
+      <div className="flex flex-wrap justify-center gap-sibling mt-section">
         <button
           onClick={reset}
           className="primary-action"

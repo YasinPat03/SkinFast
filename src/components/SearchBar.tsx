@@ -114,7 +114,7 @@ export default function SearchBar({ showExamples = false }: { showExamples?: boo
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
       }}
     >
-      <div className={`flex items-center gap-3 rounded-2xl border border-violet-200/30 bg-zinc-950/85 pr-2 pl-5 shadow-xl backdrop-blur-xl transition focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-400/15 ${showExamples ? 'h-16 sm:h-18' : 'h-14'}`}>
+      <div className={`flex items-center gap-related rounded-2xl border border-violet-200/30 bg-zinc-950/85 pr-related pl-control shadow-xl backdrop-blur-xl transition focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-400/15 ${showExamples ? 'h-16 sm:h-18' : 'h-14'}`}>
         <Search aria-hidden className="size-5 shrink-0 text-violet-300" />
         <input
           ref={inputRef}
@@ -144,15 +144,15 @@ export default function SearchBar({ showExamples = false }: { showExamples?: boo
             <X className="size-5" />
           </button>
         ) : (
-          <kbd className="mr-3 hidden size-7 place-items-center rounded-md border border-white/15 bg-white/5 text-sm text-zinc-300 sm:grid">/</kbd>
+          <kbd className="mr-related hidden size-7 place-items-center rounded-md border border-white/15 bg-white/5 text-sm text-zinc-300 sm:grid">/</kbd>
         )}
       </div>
 
       {isOpen && !isLoading && results.length === 0 && (
-        <div role="status" className="absolute w-full mt-1 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-3 text-sm text-zinc-300 shadow-xl">
+        <div role="status" className="absolute w-full mt-related rounded-lg border border-zinc-700 bg-zinc-800 px-card py-item text-sm text-zinc-300 shadow-xl">
           {error ?? 'No skins found. Try a different name.'}
           {error && (
-            <button type="button" onClick={retrySearch} className="ml-2 text-violet-300 hover:text-violet-200 underline">
+            <button type="button" onClick={retrySearch} className="ml-related text-violet-300 hover:text-violet-200 underline">
               Retry
             </button>
           )}
@@ -160,13 +160,13 @@ export default function SearchBar({ showExamples = false }: { showExamples?: boo
       )}
 
       {isOpen && results.length > 0 && (
-        <div className="absolute z-10 mt-2 w-full overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 p-1.5 shadow-xl">
+        <div className="absolute z-10 mt-related w-full overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 p-menu shadow-xl">
           <ul className="max-h-[min(24rem,36dvh)] overflow-y-auto overscroll-contain">
             {results.map((skin) => (
               <li key={skin.id}>
                 <button
                   onClick={() => handleSelect(skin)}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-violet-300/10 focus-visible:bg-violet-300/10 focus-visible:-outline-offset-2"
+                  className="flex w-full items-center gap-related rounded-xl px-item py-item-y text-left transition-colors hover:bg-violet-300/10 focus-visible:bg-violet-300/10 focus-visible:-outline-offset-2"
                 >
                   {skin.image_url && (
                     <img
@@ -178,7 +178,7 @@ export default function SearchBar({ showExamples = false }: { showExamples?: boo
                   <div className="flex-1 min-w-0">
                     <div className="text-sm text-white">{skin.name}</div>
                     <div
-                      className="text-xs"
+                      className="mt-bound text-xs"
                       style={{ color: `color-mix(in srgb, ${RARITY_COLORS[skin.rarity_id] ?? '#888'}, white 30%)` }}
                     >
                       {skin.rarity_name}
@@ -192,9 +192,9 @@ export default function SearchBar({ showExamples = false }: { showExamples?: boo
         </div>
       )}
       {showExamples && (
-        <div aria-label="Example searches" role="group" className={`mt-3 flex items-center justify-center text-sm ${isOpen ? 'invisible' : ''}`}>
+        <div aria-label="Example searches" role="group" className={`mt-related flex items-center justify-center text-sm ${isOpen ? 'invisible' : ''}`}>
           {['Redline', 'Doppler', 'Fade'].map((example) => (
-            <button key={example} className="min-h-11 rounded-lg px-4 text-zinc-200 underline decoration-violet-200/40 underline-offset-4 transition-colors hover:text-white hover:decoration-white"
+            <button key={example} className="min-h-11 rounded-lg px-control text-zinc-200 underline decoration-violet-200/40 underline-offset-4 transition-colors hover:text-white hover:decoration-white"
               onClick={() => { inputRef.current?.focus(); handleQueryChange(example); }}>
               {example}
             </button>

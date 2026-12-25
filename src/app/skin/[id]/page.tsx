@@ -190,16 +190,16 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
   };
 
   return (
-    <div className="flex flex-col flex-1 items-center px-4 py-6 gap-6 sm:gap-8 sm:px-8 sm:py-8">
+    <div className="flex flex-col flex-1 items-center p-page gap-region">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <SearchBar />
 
-      <div className="w-full max-w-6xl rounded-2xl border border-white/10 bg-zinc-950/90 p-4 tabular-nums sm:p-6">
+      <div className="flex w-full max-w-6xl flex-col gap-section rounded-2xl border border-white/10 bg-zinc-950/90 p-panel tabular-nums">
         {/* Skin header */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 mb-6 text-center sm:gap-6 sm:text-left">
+        <div className="flex flex-col sm:flex-row items-center gap-group text-center sm:text-left">
           {skin.image_url && (
             <img
               src={skin.image_url}
@@ -207,42 +207,46 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
               className="w-48 h-36 object-contain"
             />
           )}
-          <div>
+          <div className="flex flex-col gap-related">
             <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
               <ScrambleText text={skin.name} speed={35} />
             </h1>
-            <p className="text-sm mt-1" style={{ color: `color-mix(in srgb, ${rarityColor}, white 30%)` }}>
-              {skin.rarity_name}
-            </p>
-            <p className="text-zinc-400 text-sm mt-1">
-              Float: {skin.min_float.toFixed(2)}–{skin.max_float.toFixed(2)}
-            </p>
-            {oldestUpdate && (
-              <p className="text-zinc-400 text-xs mt-2">
-                Updated {timeAgo(oldestUpdate)}
+            <div className="space-y-bound text-sm">
+              <p style={{ color: `color-mix(in srgb, ${rarityColor}, white 30%)` }}>
+                {skin.rarity_name}
               </p>
-            )}
-            <PriceRefreshButton key={id} skinId={id} isStale={hasStalePrice} hasPrices={hasPrices} />
+              <p className="text-zinc-400">
+                Float: {skin.min_float.toFixed(2)}–{skin.max_float.toFixed(2)}
+              </p>
+            </div>
+            <div>
+              {oldestUpdate && (
+                <p className="text-zinc-400 text-xs">
+                  Updated {timeAgo(oldestUpdate)}
+                </p>
+              )}
+              <PriceRefreshButton key={id} skinId={id} isStale={hasStalePrice} hasPrices={hasPrices} />
+            </div>
           </div>
         </div>
 
-        {/* Price table */}
-        <div className="overflow-x-auto">
+        {/* Price table: pulled out by the cell inset so its text lines up with the headings */}
+        <div className="overflow-x-auto sm:-mx-item">
           {!hasPrices ? (
-            <p className="border-y border-white/10 py-4 text-sm text-zinc-300">
+            <p className="border-y border-white/10 py-item text-sm sm:mx-item text-zinc-300">
               No listing or sale prices available.
             </p>
           ) : (
           <table className="price-table w-full text-sm max-sm:[&_tr>*]:px-0 max-sm:[&_tr>*]:text-left">
             <thead>
               <tr className="border-b border-zinc-700">
-                <th className="text-left py-2 px-3 text-zinc-400 font-medium max-sm:sr-only">Wear</th>
-                <th className="text-right py-2 px-3 text-zinc-400 font-medium">Normal</th>
+                <th className="text-left py-item-y px-item text-zinc-400 font-medium max-sm:sr-only">Wear</th>
+                <th className="text-right py-item-y px-item text-zinc-400 font-medium">Normal</th>
                 {hasStatTrak && (
-                  <th className="text-right py-2 px-3 text-orange-400 font-medium">StatTrak</th>
+                  <th className="text-right py-item-y px-item text-orange-400 font-medium">StatTrak</th>
                 )}
                 {hasSouvenir && (
-                  <th className="text-right py-2 px-3 text-yellow-400 font-medium">Souvenir</th>
+                  <th className="text-right py-item-y px-item text-yellow-400 font-medium">Souvenir</th>
                 )}
               </tr>
             </thead>
@@ -260,8 +264,8 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
 
                   return (
                     <tr key={wear} className="border-b border-zinc-800 hover:bg-zinc-800/50">
-                      <th scope="row" className="py-3 px-3 text-left font-medium text-zinc-300 max-sm:pb-0">{wear}</th>
-                      <td className="py-3 px-3 text-right">
+                      <th scope="row" className="p-item text-left font-medium text-zinc-300 max-sm:pb-0">{wear}</th>
+                      <td className="p-item text-right max-sm:pt-bound">
                         {normal ? (
                           <PriceCell variant={normal} tooltipPlacement={tooltipPlacement} />
                         ) : (
@@ -269,7 +273,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
                         )}
                       </td>
                       {hasStatTrak && (
-                        <td className="py-3 px-3 text-right">
+                        <td className="p-item text-right max-sm:pt-bound">
                           {stattrak ? (
                             <PriceCell variant={stattrak} tooltipPlacement={tooltipPlacement} />
                           ) : (
@@ -278,7 +282,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
                         </td>
                       )}
                       {hasSouvenir && (
-                        <td className="py-3 px-3 text-right">
+                        <td className="p-item text-right max-sm:pt-bound">
                           {souvenir ? (
                             <PriceCell variant={souvenir} tooltipPlacement={tooltipPlacement} />
                           ) : (
@@ -296,13 +300,13 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
 
         {/* Collections */}
         {collections.length > 0 && (
-          <div className="mt-8">
-            <h2 className="text-lg font-semibold text-white mb-3">Collections</h2>
-            <div className="flex flex-wrap gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-white mb-group">Collections</h2>
+            <div className="flex flex-wrap gap-sibling">
               {collections.map((col) => (
                 <div
                   key={col.id}
-                  className="flex items-center gap-2 px-3 py-2 bg-zinc-800 rounded-lg border border-zinc-700"
+                  className="flex items-center gap-related px-item py-item-y bg-zinc-800 rounded-lg border border-zinc-700"
                 >
                   {col.image_url && (
                     <img src={col.image_url} alt={col.name} className="w-8 h-8 object-contain" />
@@ -316,13 +320,13 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
 
         {/* Cases */}
         {crates.length > 0 && (
-          <div className="mt-6">
-            <h2 className="text-lg font-semibold text-white mb-3">Cases</h2>
-            <div className="flex flex-wrap gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-white mb-group">Cases</h2>
+            <div className="flex flex-wrap gap-sibling">
               {crates.map((crate) => (
                 <div
                   key={crate.id}
-                  className="flex items-center gap-2 px-3 py-2 bg-zinc-800 rounded-lg border border-zinc-700"
+                  className="flex items-center gap-related px-item py-item-y bg-zinc-800 rounded-lg border border-zinc-700"
                 >
                   {crate.image_url && (
                     <img src={crate.image_url} alt={crate.name} className="w-8 h-8 object-contain" />
@@ -384,7 +388,7 @@ function PriceCell({
       ) : (
         <div className="text-zinc-500">-</div>
       )}
-      <div className="mt-0.5 flex flex-col text-xs sm:block sm:space-x-1">
+      <div className="mt-bound flex flex-col text-xs sm:block sm:space-x-bound">
         {hasLastSold && !hasListing && (
           <span className="text-zinc-400">
             {lastSoldLabel}{saleDate ? ` · ${saleDate}` : ''}
@@ -417,37 +421,37 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
   dataStatus: DataStatus | null;
 }) {
   return (
-    <div className="mt-8 border-t border-zinc-700 pt-8">
-      <h2 className="text-lg font-semibold text-white mb-4">Tradeups</h2>
+    <div className="flex flex-col gap-group border-t border-zinc-700 pt-section">
+      <div className="space-y-related">
+        <h2 className="text-lg font-semibold text-white">Tradeups</h2>
+        {tradeup.eligible && (
+          <p className="text-sm text-zinc-300">Requires {tradeup.num_inputs_required} {tradeup.input_rarity_name} inputs</p>
+        )}
+      </div>
 
       {!tradeup.eligible ? (
-        <div className="text-zinc-400 text-sm bg-zinc-800/50 rounded-lg px-4 py-3 border border-zinc-700">
+        <div className="text-zinc-400 text-sm bg-zinc-800/50 rounded-lg px-item py-item-y border border-zinc-700">
           {tradeup.reason}
         </div>
       ) : (
-        <div>
-          {/* Eligibility info */}
-          <div className="flex flex-wrap gap-2 text-sm mb-4">
-            <span className="text-zinc-300">Requires {tradeup.num_inputs_required} {tradeup.input_rarity_name} inputs</span>
-          </div>
-
+        <div className="flex flex-col gap-section">
           {/* Input skins per collection (collapsed summary) */}
           {tradeup.collections && tradeup.collections.length > 0 && (
-            <div className="mb-6 space-y-3">
+            <div className="space-y-group">
               {tradeup.collections.map((col) => (
                 <details key={col.id} className="bg-zinc-800/30 rounded-lg border border-zinc-700">
-                  <summary className="px-4 py-2.5 cursor-pointer text-sm text-zinc-300 hover:text-white transition-colors">
+                  <summary className="px-card py-item cursor-pointer text-sm text-zinc-300 hover:text-white transition-colors">
                     {col.name}
-                    <span className="text-zinc-400 ml-2">
+                    <span className="text-zinc-400 ml-related">
                       ({col.input_skins.length} listed input{col.input_skins.length === 1 ? '' : 's'}, {col.output_skins.length} output{col.output_skins.length === 1 ? '' : 's'})
                     </span>
                   </summary>
-                  <div className="px-4 pb-3 border-t border-zinc-700/50">
-                    <div className="mt-2">
-                      <span className="text-xs uppercase tracking-wider text-zinc-400">Inputs</span>
-                      <div className="mt-1.5 space-y-1">
+                  <div className="space-y-group border-t border-zinc-700/50 p-card">
+                    <div>
+                      <h3 className="text-xs uppercase tracking-wider text-zinc-400">Inputs</h3>
+                      <div className="mt-related space-y-related">
                         {col.input_skins.map((s) => (
-                          <div key={s.id} className="flex items-center gap-2 text-sm">
+                          <div key={s.id} className="flex items-center gap-related text-sm">
                             {s.image_url && <img src={s.image_url} alt={s.name} className="w-10 h-7 object-contain" />}
                             <span className="text-zinc-300">{s.name}</span>
                           </div>
@@ -464,13 +468,13 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
                         )}
                       </div>
                     </div>
-                    <div className="mt-3">
-                      <span className="text-xs uppercase tracking-wider text-zinc-400">Possible outputs ({skin.rarity_name})</span>
-                      <div className="mt-1.5 space-y-1">
+                    <div>
+                      <h3 className="text-xs uppercase tracking-wider text-zinc-400">Possible outputs ({skin.rarity_name})</h3>
+                      <div className="mt-related space-y-related">
                         {col.output_skins.map((s) => {
                           const isTarget = s.id === skinId || s.alias_ids.includes(skinId);
                           return (
-                            <div key={s.id} className="flex items-center gap-2 text-sm">
+                            <div key={s.id} className="flex items-center gap-related text-sm">
                               {s.image_url && <img src={s.image_url} alt={s.name} className="w-10 h-7 object-contain" />}
                               <span className={isTarget ? 'text-green-400 font-medium' : 'text-zinc-300'}>
                                 {s.name}
@@ -478,7 +482,7 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
                                 {isTarget && ' (target)'}
                               </span>
                               {!s.has_active_listing && (
-                                <span className="text-[10px] uppercase bg-red-500/15 text-red-400 px-1.5 py-0.5 rounded">
+                                <span className="tag uppercase bg-red-500/15 text-red-400">
                                   no active listing
                                 </span>
                               )}
@@ -493,8 +497,6 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
             </div>
           )}
 
-          <DataStatusNotice status={dataStatus} className="mb-4" />
-
           {/* Best tradeup finder */}
           <TradeupResults
             skinId={skinId}
@@ -502,6 +504,7 @@ function TradeupSection({ skinId, skin, tradeup, availableWears, listedWears, da
             hasStatTrak={skin.has_stattrak}
             availableWears={availableWears}
             listedWears={listedWears}
+            notice={<DataStatusNotice status={dataStatus} />}
           />
         </div>
       )}
