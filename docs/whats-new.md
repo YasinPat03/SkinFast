@@ -40,8 +40,8 @@ enables it. The site still works, as long as `DATABASE_URL` uses the default
 It only adds empty tables. It doesn't change or delete anything you have, and
 running it twice does no harm. The price sync fills them from then on.
 
-`npx tsx scripts/apply-schema.ts` does the same from a terminal, if you'd rather. It
-needs the database address in `DATABASE_URL`.
+`npx tsx scripts/apply-schema.ts` does the same from a terminal, for the database in
+`DATABASE_URL`. On this computer that is the test database, not the live one.
 
 Until the tables exist the site works, but price history, sales counts, checked
 costs and case prices stay empty.

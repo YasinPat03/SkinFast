@@ -99,8 +99,12 @@ Terminals are left out: they show an offer and a price instead of taking a key.
 
 ## Running it
 
+- `npm run local` starts the site at `localhost:3000` with a test database on your own
+  computer. Prices there are a snapshot, and nothing it does reaches the live site.
+  Add `-- --db` to start only the database.
+- `.env.local` points at that test database, so scripts in `scripts/` use it too.
 - Checks run against a local Postgres or a dummy address, never the production database.
-- After deploying: `npx tsx scripts/apply-schema.ts` once. It adds three tables. Until
+- After deploying: paste `src/lib/schema.sql` into the Supabase SQL Editor once. It adds three tables. Until
   then the site works, without history, sales counts, checked costs or case prices.
 - The figures fill in as the sync goes round the catalog, about twice a day.
 - `DEPTH_CHECKS_PER_RUN` (2 by default) sets how many listings are read per run.
