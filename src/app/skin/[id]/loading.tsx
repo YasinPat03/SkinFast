@@ -1,93 +1,32 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from '@/components/ui/skeleton';
 
+// Same boxes as the page, so nothing jumps when the figures arrive.
 export default function Loading() {
   return (
-    <div className="flex flex-col flex-1 items-center p-page gap-region">
-      {/* SearchBar placeholder */}
-      <Skeleton className="w-full max-w-6xl h-14 rounded-2xl" />
-
-      <div className="flex w-full max-w-6xl flex-col gap-section rounded-2xl border border-white/10 bg-zinc-950/90 p-panel tabular-nums">
-
-        {/* Skin header */}
-        <div className="flex flex-col sm:flex-row items-center gap-group text-center sm:text-left">
-          <Skeleton className="w-48 h-36 flex-shrink-0 rounded" />
-          <div className="flex w-full flex-col items-center gap-related sm:items-start">
-            <Skeleton className="h-8 w-52 max-w-full" />
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-3 w-24" />
-          </div>
+    <div role="status" className="flex flex-1 flex-col items-center gap-section p-page">
+      <span className="sr-only">Loading skin…</span>
+      <div className="panel grid w-full max-w-6xl lg:grid-cols-2">
+        <div className="space-y-group p-panel">
+          <div className="mx-auto aspect-4/3 w-full max-w-64 sm:max-w-sm" />
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="h-8 w-64 max-w-full sm:h-12" />
+          <Skeleton className="h-6 w-28" />
+          <Skeleton className="h-8 w-full max-w-md" />
         </div>
-
-        {/* Price table */}
-        <div className="overflow-x-auto sm:-mx-item">
-          <table className="price-table w-full text-sm max-sm:[&_tr>*]:px-0 max-sm:[&_th>div]:ml-0">
-            <thead>
-              <tr className="border-b border-zinc-700">
-                <th className="text-left py-item-y px-item max-sm:sr-only">
-                  <Skeleton className="h-4 w-10" />
-                </th>
-                <th className="text-right py-item-y px-item">
-                  <Skeleton className="h-4 w-14 ml-auto" />
-                </th>
-                <th className="text-right py-item-y px-item">
-                  <Skeleton className="h-4 w-16 ml-auto" />
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <tr key={i} className="border-b border-zinc-800">
-                  <th className="p-item max-sm:pb-0">
-                    <Skeleton className="h-4 w-24" />
-                  </th>
-                  {[0, 1].map(column => (
-                    <td key={column} className="p-item max-sm:pt-bound">
-                      <div className="flex flex-col gap-bound sm:items-end">
-                        <Skeleton className="h-4 w-16" />
-                        <Skeleton className="h-3 w-24" />
-                        <Skeleton className="h-3 w-14 sm:hidden" />
-                      </div>
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-group border-white/10 p-panel max-lg:border-t lg:border-l">
+          <Skeleton className="h-7 w-28" />
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="flex h-16 items-center justify-between gap-group">
+              <Skeleton className="h-5 w-28" />
+              <Skeleton className="h-5 w-20" />
+              <Skeleton className="h-5 w-20" />
+            </div>
+          ))}
         </div>
-
-        {/* Collections */}
-        <div>
-          <Skeleton className="h-6 w-28 mb-group" />
-          <div className="flex flex-wrap gap-sibling">
-            <Skeleton className="h-10 w-48 rounded-lg" />
-            <Skeleton className="h-10 w-40 rounded-lg" />
-          </div>
-        </div>
-
-        {/* Cases */}
-        <div>
-          <Skeleton className="h-6 w-40 mb-group" />
-          <div className="flex flex-wrap gap-sibling">
-            <Skeleton className="h-10 w-44 rounded-lg" />
-            <Skeleton className="h-10 w-36 rounded-lg" />
-          </div>
-        </div>
-
-        {/* Tradeup section */}
-        <div className="flex flex-col gap-group border-t border-zinc-700 pt-section">
-          <Skeleton className="h-6 w-44" />
-          <div className="flex flex-wrap gap-sibling">
-            <Skeleton className="h-9 w-36 rounded" />
-            <Skeleton className="h-9 w-32 rounded" />
-            <Skeleton className="h-9 w-28 rounded" />
-          </div>
-          <div className="space-y-group">
-            <Skeleton className="h-10 w-full rounded-lg" />
-            <Skeleton className="h-10 w-full rounded-lg" />
-          </div>
-        </div>
-
+      </div>
+      <div className="panel w-full max-w-6xl space-y-group p-panel">
+        <Skeleton className="h-7 w-72 max-w-full" />
+        <Skeleton className="h-11 w-full max-w-xl" />
       </div>
     </div>
   );

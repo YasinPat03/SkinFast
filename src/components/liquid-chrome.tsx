@@ -1,24 +1,26 @@
 "use client";
 
-import { Canvas, useFrame } from "@react-three/fiber";
-import { useRef, useMemo } from "react";
-import * as THREE from "three";
+import { useEffect, useRef } from "react";
+import { useBackgroundPaused, useReducedMotion } from "@/lib/background-motion";
+import { BAYER_GLSL, createShaderSurface, hexToLinear } from "@/lib/shader-surface";
 import { cn } from "@/lib/utils";
 
-const vertexShader = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position, 1.0);
-  }
-`;
+// Side of one dither dot in CSS pixels. The wordmark's own pixels are 2 to 4px.
+const CELL_PX = 3;
+// The field drifts slowly; more frames than this only cost battery.
+const FRAME_MS = 1000 / 24;
+// Brightness steps the dither chooses between.
+const LEVELS = 9;
 
 const fragmentShader = `
+  precision highp float;
   uniform float uTime;
   uniform float uTimeScale;
+  uniform float uLevels;
   uniform vec3 uColor;
   uniform vec3 uColor2;
   varying vec2 vUv;
+  ${BAYER_GLSL}
 
   // Simplex 2D noise
   vec3 permute(vec3 x) { return mod(((x*34.0)+1.0)*x, 289.0); }
@@ -102,56 +104,20 @@ const fragmentShader = `
     // Tone mapping to prevent washout
     col = col / (1.0 + col * 0.2);
 
-    gl_FragColor = vec4(col, 1.0);
+    // Ordered dither. Only brightness is stepped, so the violet and the grey keep
+    // their hue. Steps are even to the eye (square root), while the share of dots
+    // on the brighter step is worked out on light itself, which keeps the average
+    // brightness of an area equal to that of the smooth image.
+    float light = max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 0.00001);
+    float low = floor(sqrt(light) * uLevels);
+    float lowLight = pow(low / uLevels, 2.0);
+    float highLight = pow((low + 1.0) / uLevels, 2.0);
+    float share = (light - lowLight) / (highLight - lowLight);
+    float stepped = share > bayer8(floor(gl_FragCoord.xy)) ? highLight : lowLight;
+
+    gl_FragColor = vec4(col * stepped / light, 1.0);
   }
 `;
-
-const LiquidEffect = ({
-  speed = 0.35,
-  timeScale = 0.225,
-  color = "#a171c1",
-  color2 = "#4A4A4A",
-}: {
-  speed?: number;
-  timeScale?: number;
-  color?: string;
-  color2?: string;
-}) => {
-  const material = useRef<THREE.ShaderMaterial>(null);
-
-  const uniforms = useMemo(
-    () => ({
-      uTime: { value: 0 },
-      uTimeScale: { value: timeScale },
-      uColor: { value: new THREE.Color(color) },
-      uColor2: { value: new THREE.Color(color2) },
-    }),
-
-    [timeScale, color, color2]
-  );
-
-  useFrame((state) => {
-    if (material.current) {
-      material.current.uniforms.uTime.value =
-        state.clock.getElapsedTime() * speed;
-      material.current.uniforms.uTimeScale.value = timeScale;
-      material.current.uniforms.uColor.value.set(color);
-      material.current.uniforms.uColor2.value.set(color2);
-    }
-  });
-
-  return (
-    <mesh>
-      <planeGeometry args={[2, 2]} />
-      <shaderMaterial
-        ref={material}
-        vertexShader={vertexShader}
-        fragmentShader={fragmentShader}
-        uniforms={uniforms}
-      />
-    </mesh>
-  );
-};
 
 interface LiquidChromeProps {
   className?: string;
@@ -168,21 +134,64 @@ export default function LiquidChrome({
   color = "#a171c1",
   color2 = "#4A4A4A",
 }: LiquidChromeProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // Animation clock in ms. Kept across pauses so the field resumes where it stopped.
+  const clock = useRef(0);
+  const paused = useBackgroundPaused();
+  const reducedMotion = useReducedMotion();
+  const still = paused || reducedMotion;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = canvas?.parentElement;
+    if (!canvas || !container) return;
+
+    let surface = createShaderSurface(canvas, fragmentShader, CELL_PX);
+    let frame = 0;
+    let last = 0;
+
+    const draw = () => surface?.draw({
+      uTime: (clock.current / 1000) * speed,
+      uTimeScale: timeScale,
+      uLevels: LEVELS,
+      uColor: hexToLinear(color),
+      uColor2: hexToLinear(color2),
+    });
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      if (now - last < FRAME_MS - 1) return;
+      // Browsers stop calling back in hidden tabs; do not jump ahead on return.
+      clock.current += Math.min(now - last, 100);
+      last = now;
+      draw();
+    };
+    const restore = () => {
+      surface = createShaderSurface(canvas, fragmentShader, CELL_PX);
+      draw();
+    };
+    const keepContext = (event: Event) => event.preventDefault();
+
+    const observer = new ResizeObserver(([entry]) => {
+      surface?.resize(entry.contentRect.width, entry.contentRect.height);
+      draw();
+    });
+    observer.observe(container);
+    canvas.addEventListener("webglcontextlost", keepContext);
+    canvas.addEventListener("webglcontextrestored", restore);
+    if (!still) frame = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      canvas.removeEventListener("webglcontextlost", keepContext);
+      canvas.removeEventListener("webglcontextrestored", restore);
+      surface?.dispose();
+    };
+  }, [still, speed, timeScale, color, color2]);
+
   return (
-    <div
-      className={cn(
-        "absolute inset-0 w-full h-full pointer-events-none",
-        className
-      )}
-    >
-      <Canvas camera={{ position: [0, 0, 1] }} dpr={[1, 2]}>
-        <LiquidEffect
-          speed={speed}
-          timeScale={timeScale}
-          color={color}
-          color2={color2}
-        />
-      </Canvas>
+    <div className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}>
+      <canvas ref={canvasRef} className="[image-rendering:pixelated]" />
     </div>
   );
 }

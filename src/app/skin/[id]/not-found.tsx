@@ -1,15 +1,20 @@
 import Link from 'next/link';
+import { QuestionMark } from 'trazo-stickers';
+import StateScreen from '@/components/StateScreen';
 
 export default function SkinNotFound() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center px-page py-region text-center">
-      <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Skin Not Found</h1>
-      <Link
-        href="/"
-        className="mt-section secondary-action"
-      >
-        Back to Search
-      </Link>
-    </div>
+    <StateScreen
+      sticker={<QuestionMark size={96} />}
+      title="Skin not found"
+      actions={
+        <>
+          <Link href="/" className="primary-action">Search skins</Link>
+          <Link href="/tradeups" className="secondary-action">See best tradeups</Link>
+        </>
+      }
+    >
+      This link doesn’t match any skin. Search by weapon or finish to find the one you’re after.
+    </StateScreen>
   );
 }

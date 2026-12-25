@@ -17,6 +17,10 @@ export type FloatMode = 'wear' | 'specific';
 
 export type TradeupSort = 'cost_per_hit' | 'ev';
 
+// How the leaderboard is ordered: by expected value, by that value as a share
+// of the cost, or by the chance that the result sells for more than it cost.
+export type LeaderboardSort = 'ev' | 'roi' | 'chance';
+
 export interface TradeupGroupedInput {
   skin_id: string;
   skin_name: string;
@@ -235,6 +239,8 @@ export interface TradeupLeaderboardEntry {
   expected_return_cents: number;
   ev_cents: number;
   roi_percent: number;
+  // Combined probability of the outcomes valued above the total cost.
+  profit_chance: number;
   outcome_count: number;
   best_outcome_price_cents: number;
   outcomes: TradeupLeaderboardOutcome[];

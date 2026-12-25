@@ -47,9 +47,23 @@
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-pixel-square);
-  --font-mono: var(--font-geist-pixel-square);
-  --font-heading: var(--font-geist-pixel-square);
+  --font-sans: var(--font-geist-sans);
+  --font-pixel: var(--font-geist-pixel-square);
+
+  /*
+   * Sizes for the pixel typeface. Its grid is 38 units of a 1000 unit em, so only
+   * these sizes put its pixels on whole screen pixels: 1, 2, 3 and 4 each. It has
+   * one weight and no tabular figures, so it is for names and headings only;
+   * numbers people compare are set in Geist Sans.
+   */
+  --text-pixel-1: 1.644737rem;
+  --text-pixel-1--line-height: 1.75rem;
+  --text-pixel-2: 3.289474rem;
+  --text-pixel-2--line-height: 3.25rem;
+  --text-pixel-3: 4.934211rem;
+  --text-pixel-3--line-height: 5rem;
+  --text-pixel-4: 6.578947rem;
+  --text-pixel-4--line-height: 6.5rem;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -86,25 +100,6 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-}
-
-/* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #3f3f46;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #52525b;
 }
 
 :root {
@@ -211,15 +206,30 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    color-scheme: dark;
+    scrollbar-color: var(--color-zinc-700) transparent;
+    scroll-padding-top: 5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
     @apply bg-background text-foreground;
   }
-  html {
-    @apply font-sans;
-    scroll-padding-top: 5rem;
+  ::selection {
+    @apply bg-violet-300 text-violet-950;
+  }
+  button, summary, a, label {
+    touch-action: manipulation;
   }
   button:not(:disabled), summary {
     cursor: pointer;
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
   }
   :is(a, button, summary):focus-visible {
     outline: 2px solid var(--color-violet-300);
@@ -228,35 +238,71 @@
 }
 
 @layer components {
-  /* Give each wear its own line, keeping price columns aligned under their headings. */
-  @media (width < 40rem) {
-    .price-table, .price-table thead, .price-table tbody {
-      display: block;
-    }
-    .price-table tr {
-      display: flex;
-      flex-wrap: wrap;
-    }
-    .price-table tbody th {
-      width: 100%;
-    }
-    .price-table tr > :not(:first-child) {
-      flex: 1 1 0;
-    }
+  .font-pixel {
+    font-weight: 400;
+    font-synthesis: none;
+    letter-spacing: 0;
+  }
+
+  /* The one surface content sits on. Opaque enough that the background never competes with text. */
+  .panel {
+    @apply rounded-xl border border-white/10 bg-zinc-950/95;
   }
 
   .primary-action, .secondary-action {
-    @apply inline-flex min-h-11 items-center justify-center rounded-lg px-control text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-related rounded-lg px-control text-sm font-medium transition-[background-color,border-color,color,scale] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none;
   }
-  /* Status label. Its 20px line matches text-sm, so it never stretches a row. */
-  .tag {
-    @apply inline-block rounded px-tag text-[10px] leading-5;
-  }
-
   .primary-action {
-    @apply bg-violet-300 text-violet-950 enabled:hover:bg-violet-200;
+    @apply bg-violet-300 text-violet-950 enabled:hover:bg-violet-200 [a]:hover:bg-violet-200;
   }
   .secondary-action {
-    @apply border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-violet-300/60 hover:text-white;
+    @apply border border-zinc-700 bg-zinc-900 text-zinc-100 enabled:hover:border-violet-300 [a]:hover:border-violet-300;
+  }
+  .text-action {
+    @apply text-violet-300 underline decoration-violet-300/40 underline-offset-4 hover:text-violet-200 hover:decoration-violet-200;
+  }
+
+  /* Status label. Its 20px line matches text-sm, so it never stretches a row. */
+  .tag {
+    @apply inline-block shrink-0 rounded px-tag text-xs leading-5 font-medium whitespace-nowrap;
+  }
+
+  /* One contract per line, with every figure in a column of its own. */
+  .contract-row, .combo-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 1.25rem;
+    align-items: center;
+    column-gap: var(--space-sibling);
+    row-gap: var(--space-related);
+  }
+  @media (width >= 64rem) {
+    .contract-row, .combo-row {
+      column-gap: var(--space-group);
+    }
+    .contract-row {
+      grid-template-columns: 1.75rem minmax(0, 1fr) 13rem 6rem 8rem 5rem 1.25rem;
+    }
+    .combo-row {
+      grid-template-columns: minmax(0, 1fr) 13rem 6rem 7rem 8rem 1.25rem;
+    }
+  }
+
+  /* A checkerboard of the text colour: the still, CSS-only cousin of the background dither. */
+  .dither-fill {
+    background: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+  }
+
+  /* Rows that open: turn the chevron with the details element that holds it. */
+  details[open] > summary .chevron {
+    rotate: 180deg;
+  }
+  .chevron {
+    transition: rotate 150ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chevron {
+      transition: none;
+    }
   }
 }

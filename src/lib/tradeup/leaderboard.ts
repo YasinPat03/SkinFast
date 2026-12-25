@@ -18,7 +18,7 @@ import {
 import { round4, round5 } from './combo';
 import { constantWearPieces, outcomeDistribution, priceOutcomes } from './contract';
 import { midpoint, outputFloat, wearNormalizedRange, width } from './float';
-import type { FloatMode, TradeupLeaderboardEntry, TradeupLeaderboardOutcome, TradeupLeaderboardResult } from './types';
+import type { FloatMode, LeaderboardSort, TradeupLeaderboardEntry, TradeupLeaderboardOutcome, TradeupLeaderboardResult } from './types';
 
 // Pieces narrower than this many float units are not worth listing: nobody can
 // reliably buy ten items inside such a sliver.
@@ -103,6 +103,10 @@ export function buildLeaderboard(catalog: Catalog): TradeupLeaderboardEntry[] {
                 expected_return_cents: Math.round(priced.expectedReturnCents),
                 ev_cents: ev,
                 roi_percent: totalCost > 0 ? Math.round((ev / totalCost) * 10000) / 100 : 0,
+                profit_chance: round4(priced.outcomes.reduce(
+                  (sum, outcome) => (outcome.saleCents! > totalCost ? sum + outcome.probability : sum),
+                  0,
+                )),
                 outcome_count: outcomes.length,
                 best_outcome_price_cents: outcomes[0]?.price_cents ?? 0,
                 outcomes,
@@ -123,14 +127,21 @@ export interface TradeupLeaderboardFilters {
   limit?: number;
   // 'wear' (default) keeps only entries that hold for any float in the wear.
   floatMode?: FloatMode;
+  sort?: LeaderboardSort;
 }
 
+// Ties fall back to the incoming order, which is by expected value.
+const SORT_VALUE: Record<Exclude<LeaderboardSort, 'ev'>, (entry: TradeupLeaderboardEntry) => number> = {
+  roi: (entry) => entry.roi_percent,
+  chance: (entry) => entry.profit_chance,
+};
+
 const DEFAULT_LIMIT = 40;
-const MAX_LIMIT = 100;
+export const MAX_LIMIT = 100;
 
 export function filterLeaderboard(
   entries: TradeupLeaderboardEntry[],
-  { minCostCents = 0, maxCostCents, limit = DEFAULT_LIMIT, floatMode = 'wear' }: TradeupLeaderboardFilters = {},
+  { minCostCents = 0, maxCostCents, limit = DEFAULT_LIMIT, floatMode = 'wear', sort = 'ev' }: TradeupLeaderboardFilters = {},
 ): TradeupLeaderboardResult {
   const bounded = Math.max(1, Math.min(limit, MAX_LIMIT));
   const filtered = entries.filter(
@@ -138,5 +149,9 @@ export function filterLeaderboard(
       (floatMode === 'specific' || entry.input.any_float) &&
       entry.total_cost_cents >= minCostCents && (maxCostCents == null || entry.total_cost_cents <= maxCostCents),
   );
+  if (sort !== 'ev') {
+    const value = SORT_VALUE[sort];
+    filtered.sort((a, b) => value(b) - value(a));
+  }
   return { entries: filtered.slice(0, bounded), total_matches: filtered.length };
 }

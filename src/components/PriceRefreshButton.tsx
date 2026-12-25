@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { RefreshCw } from '@keyline-icons/react/sharp/icons/refresh-cw';
 
 type Status = 'idle' | 'loading' | 'updated' | 'no_listings' | 'rate_limited' | 'failed';
 
@@ -73,48 +74,29 @@ export default function PriceRefreshButton({
   // page no longer considers the prices stale.
   if (!isStale && status === 'idle') return null;
 
-  const tryAgain = (
-    <button
-      type="button"
-      onClick={handleRefresh}
-      className="min-h-11 shrink-0 font-medium text-violet-300 underline underline-offset-4 hover:text-violet-100"
-    >
-      Try again
-    </button>
-  );
+  const message = {
+    idle: hasPrices ? 'These prices may be out of date.' : null,
+    loading: null,
+    updated: 'Prices updated.',
+    no_listings: hasPrices ? 'Steam has no active listings right now.' : 'Checked just now. Nothing is listed.',
+    rate_limited: 'Steam is limiting requests, so these are saved prices. Try again in a few minutes.',
+    failed: 'Steam didn’t answer. These are saved prices.',
+  }[status];
+  const canRefresh = status !== 'updated' && status !== 'no_listings';
 
   return (
-    <div role="status" className="flex min-h-11 flex-wrap items-center justify-center gap-x-related text-sm sm:justify-start">
-      {status === 'idle' && (
-        <>
-          {hasPrices && <span className="text-yellow-500">Prices may be stale</span>}
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="min-h-11 shrink-0 font-medium text-violet-300 underline underline-offset-4 hover:text-violet-100"
-          >
-            Refresh
-          </button>
-        </>
-      )}
-      {status === 'loading' && <span className="text-yellow-500">Updating prices...</span>}
-      {status === 'updated' && <span className="text-green-400">Prices updated</span>}
-      {status === 'no_listings' && (
-        <span className="text-zinc-400">{hasPrices ? 'No active Steam listings' : 'Checked just now'}</span>
-      )}
-      {status === 'rate_limited' && (
-        <>
-          <span className="text-yellow-500">
-            Steam is busy or rate-limiting refreshes. Showing cached prices.
-          </span>
-          {tryAgain}
-        </>
-      )}
-      {status === 'failed' && (
-        <>
-          <span className="text-red-400">Couldn&apos;t refresh prices.</span>
-          {tryAgain}
-        </>
+    <div className="flex flex-wrap items-center gap-x-sibling text-sm text-zinc-300">
+      <span role="status">{message}</span>
+      {canRefresh && (
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={status === 'loading'}
+          className="text-action inline-flex min-h-11 items-center gap-related font-medium"
+        >
+          <RefreshCw className={`size-4 ${status === 'loading' ? 'motion-safe:animate-spin' : ''}`} />
+          {status === 'loading' ? 'Refreshing prices…' : 'Refresh prices'}
+        </button>
       )}
     </div>
   );

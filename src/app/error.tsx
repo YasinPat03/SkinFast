@@ -1,34 +1,28 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
+import { CrtMonitor } from 'trazo-stickers';
+import StateScreen from '@/components/StateScreen';
 
-export default function Error({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center px-page py-region text-center">
-      <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Something went wrong</h1>
-      <p className="mt-related text-zinc-400 text-sm max-w-md text-center">
-        {error.message || 'An unexpected error occurred.'}
-      </p>
-      <div className="flex flex-wrap justify-center gap-sibling mt-section">
-        <button
-          onClick={reset}
-          className="primary-action"
-        >
-          Try again
-        </button>
-        <Link
-          href="/"
-          className="secondary-action"
-        >
-          Back to Search
-        </Link>
-      </div>
-    </div>
+    <StateScreen
+      sticker={<CrtMonitor size={112} />}
+      title="This page didn’t load"
+      actions={
+        <>
+          <button type="button" onClick={reset} className="primary-action">Load again</button>
+          <Link href="/" className="secondary-action">Search skins</Link>
+        </>
+      }
+    >
+      Something failed on our side while fetching prices. Loading it again usually works.
+      {error.digest && <span className="mt-related block text-sm text-zinc-400">Reference: {error.digest}</span>}
+    </StateScreen>
   );
 }

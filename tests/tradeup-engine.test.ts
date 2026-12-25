@@ -529,3 +529,28 @@ test('leaderboard: entries tied to a float range are only listed in specific-flo
   assert.equal(bySpecific.total_matches, entries.length);
   assert.ok(bySpecific.total_matches > byWear.total_matches);
 });
+
+test('leaderboard: profit chance adds up the outcomes worth more than the contract', () => {
+  for (const entry of buildLeaderboard(fixtureCatalog())) {
+    const expected = entry.outcomes
+      .filter((outcome) => outcome.price_cents > entry.total_cost_cents)
+      .reduce((sum, outcome) => sum + outcome.probability, 0);
+    assert.ok(Math.abs(entry.profit_chance - expected) < 0.001, entry.id);
+  }
+});
+
+test('leaderboard: sorting reorders the same matches and leaves the shared list alone', () => {
+  const entries = buildLeaderboard(fixtureCatalog());
+  const before = entries.map((entry) => entry.id);
+  const options = { limit: 100, floatMode: 'specific' as const };
+  const values = { ev: 'ev_cents', roi: 'roi_percent', chance: 'profit_chance' } as const;
+
+  for (const sort of ['ev', 'roi', 'chance'] as const) {
+    const result = filterLeaderboard(entries, { ...options, sort });
+    assert.equal(result.total_matches, entries.length);
+    for (let i = 1; i < result.entries.length; i++) {
+      assert.ok(result.entries[i - 1][values[sort]] >= result.entries[i][values[sort]], `${sort} at ${i}`);
+    }
+  }
+  assert.deepEqual(entries.map((entry) => entry.id), before);
+});
