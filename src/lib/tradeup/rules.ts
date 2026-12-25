@@ -1,8 +1,13 @@
 // The trade-up contract rules, in one place. Everything else in src/lib/tradeup
 // derives from these; nothing here touches the database or the network.
 //
-// Sources: Valve's release notes for 2025-10-22 (5 Covert -> knife/gloves,
-// normalized float formula) and 2026-05-21 (souvenir items accepted as inputs).
+// Sources: Valve's release notes for 2025-10-22 (5 Covert -> knife/gloves) and
+// 2026-05-21 (souvenir items accepted as inputs). Two rules changed with the
+// 2025-10-22 update without a patch note and rest on community testing: the
+// normalized float formula (float.ts), and every input carrying an equal share
+// of the odds however many outcomes its collection has (contract.ts). Counting
+// all phases of a Doppler as one outcome (catalog.ts) is also unconfirmed:
+// Valve publishes no phase odds and trade-up calculators disagree.
 
 export const RARITY_LADDER = [
   'rarity_common_weapon', // Consumer Grade

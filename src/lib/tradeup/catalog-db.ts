@@ -11,6 +11,7 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import sql from '../db';
+import { SOUVENIR_PACKAGE_SQL_PATTERN } from '../souvenir';
 import {
   type Catalog,
   type CatalogRows,
@@ -127,6 +128,12 @@ async function fetchStaticCatalogEncoded(): Promise<string> {
     sql<StaticVariantRow[]>`
       SELECT id, skin_id, market_hash_name, wear_name, is_stattrak, is_souvenir
       FROM skin_variants
+      -- Souvenirs that only exist by crafting are not inputs we recommend or price.
+      WHERE NOT is_souvenir OR skin_id IN (
+        SELECT cs.skin_id FROM crate_skins cs
+        JOIN crates c ON c.id = cs.crate_id
+        WHERE c.name LIKE ${SOUVENIR_PACKAGE_SQL_PATTERN}
+      )
     `,
   ]);
   return encodeGzipJson({ skins, collections, collectionSkins, crates, crateSkins, variants } satisfies StaticCatalogData);
@@ -154,7 +161,7 @@ async function fetchPriceQuotesEncoded(): Promise<string> {
 
 const getCachedStaticCatalogEncoded = unstable_cache(
   fetchStaticCatalogEncoded,
-  ['tradeup-catalog-static-v1'],
+  ['tradeup-catalog-static-v2'],
   { revalidate: STATIC_CACHE_TTL_SEC, tags: [CATALOG_METADATA_TAG] },
 );
 

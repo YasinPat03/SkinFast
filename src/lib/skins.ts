@@ -1,6 +1,7 @@
 // Read model for a skin's own page and API route.
 
 import sql from './db';
+import { isSouvenirPackage, withoutCraftedSouvenirs } from './souvenir';
 
 export interface SkinRecord {
   id: string;
@@ -12,6 +13,7 @@ export interface SkinRecord {
   min_float: number;
   max_float: number;
   has_stattrak: boolean;
+  // True only when the skin dropped from a souvenir package (see souvenir.ts).
   has_souvenir: boolean;
   image_url: string | null;
 }
@@ -90,5 +92,15 @@ export async function loadSkinDetail(id: string): Promise<SkinDetail | null> {
     `,
   ]);
 
-  return { skin: { ...skin, min_float: Number(skin.min_float), max_float: Number(skin.max_float) }, variants, collections, crates };
+  return {
+    skin: {
+      ...skin,
+      min_float: Number(skin.min_float),
+      max_float: Number(skin.max_float),
+      has_souvenir: crates.some((crate) => isSouvenirPackage(crate.name)),
+    },
+    variants: withoutCraftedSouvenirs(variants, crates),
+    collections,
+    crates,
+  };
 }

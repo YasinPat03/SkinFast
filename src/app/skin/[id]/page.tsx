@@ -79,8 +79,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     return { title: 'Skin Not Found | SkinFast' };
   }
 
+  const variantKinds = [skin.has_stattrak && 'StatTrak', skin.has_souvenir && 'Souvenir'].filter(Boolean);
+  const variantLabel = variantKinds.length > 0 ? `, ${variantKinds.join(' & ')} variants` : '';
   const title = `${skin.name} Prices — SkinFast`;
-  const description = `Live Steam Community Market prices for ${skin.name} (${skin.rarity_name}). Compare all wears, StatTrak & Souvenir variants, float ranges, and tradeup contract info.`;
+  const description = `Live Steam Community Market prices for ${skin.name} (${skin.rarity_name}). Compare all wears${variantLabel}, float ranges, and tradeup contract info.`;
 
   return {
     title,

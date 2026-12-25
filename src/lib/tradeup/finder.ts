@@ -4,7 +4,8 @@
 // classified by what its wears can produce (see FloatFit in types.ts) instead
 // of guessing a float per wear:
 //   any      - the request lands whatever floats the listings have
-//   specific - it lands only for some floats; shown separately and labelled
+//   specific - it lands only for some floats; offered only in 'specific' float
+//              mode, separately and labelled
 //   miss     - it cannot land; only shown when nothing else exists
 //
 // Candidates are contracts built from at most two different listings: one
@@ -37,7 +38,7 @@ import {
   wearNormalizedRange,
 } from './float';
 import { EXCLUDED_COLLECTION_REASON, souvenirInputsAllowed } from './rules';
-import type { ExactTradeupInput, TradeupCombo, TradeupFinderResult, TradeupSort } from './types';
+import type { ExactTradeupInput, FloatMode, TradeupCombo, TradeupFinderResult, TradeupSort } from './types';
 
 const MAX_RESULTS = 5;
 // Extra float-dependent options shown when they beat every any-float option.
@@ -342,6 +343,7 @@ export function findBestTradeups(
   wear: string,
   statTrak: boolean,
   sort: TradeupSort = 'cost_per_hit',
+  floatMode: FloatMode = 'wear',
 ): TradeupFinderResult | { error: string } {
   const target = catalog.itemBySkinId.get(targetSkinId);
   if (!target) return { error: 'Target skin not found' };
@@ -400,13 +402,18 @@ export function findBestTradeups(
 
   let chosen: Draft[];
   let anyFloatOption = false;
+  let specificFloatOption = false;
   if (landing.length > 0) {
     const anyFloat = preferListed(landing.filter((draft) => draft.placement.fit === 'any')).sort(compare);
     const specific = preferListed(landing.filter((draft) => draft.placement.fit === 'specific')).sort(compare);
     const atLeast = (share: number) => specific.filter((draft) => tolerance(draft) >= share);
     anyFloatOption = anyFloat.length > 0;
+    specificFloatOption = specific.length > 0;
 
-    if (anyFloat.length > 0) {
+    if (floatMode === 'wear') {
+      // May be empty: say so instead of substituting a float-dependent option.
+      chosen = takeDiverse(anyFloat, MAX_RESULTS);
+    } else if (anyFloat.length > 0) {
       const primary = takeDiverse(anyFloat, MAX_RESULTS);
       // Float-dependent options are only worth showing next to any-float ones
       // when they are better on the chosen measure and reasonably easy to buy.
@@ -430,9 +437,11 @@ export function findBestTradeups(
     requested_wear: {
       reachable: landing.length > 0,
       any_float_option: anyFloatOption,
+      specific_float_option: specificFloatOption,
       ...describeWindow(target, wear),
     },
     sort,
+    float_mode: floatMode,
     target: {
       skin_id: targetSkinId,
       skin_name: target.name,

@@ -18,7 +18,7 @@ import {
 import { round4, round5 } from './combo';
 import { constantWearPieces, outcomeDistribution, priceOutcomes } from './contract';
 import { midpoint, outputFloat, wearNormalizedRange, width } from './float';
-import type { TradeupLeaderboardEntry, TradeupLeaderboardOutcome, TradeupLeaderboardResult } from './types';
+import type { FloatMode, TradeupLeaderboardEntry, TradeupLeaderboardOutcome, TradeupLeaderboardResult } from './types';
 
 // Pieces narrower than this many float units are not worth listing: nobody can
 // reliably buy ten items inside such a sliver.
@@ -121,6 +121,8 @@ export interface TradeupLeaderboardFilters {
   minCostCents?: number;
   maxCostCents?: number;
   limit?: number;
+  // 'wear' (default) keeps only entries that hold for any float in the wear.
+  floatMode?: FloatMode;
 }
 
 const DEFAULT_LIMIT = 40;
@@ -128,11 +130,12 @@ const MAX_LIMIT = 100;
 
 export function filterLeaderboard(
   entries: TradeupLeaderboardEntry[],
-  { minCostCents = 0, maxCostCents, limit = DEFAULT_LIMIT }: TradeupLeaderboardFilters = {},
+  { minCostCents = 0, maxCostCents, limit = DEFAULT_LIMIT, floatMode = 'wear' }: TradeupLeaderboardFilters = {},
 ): TradeupLeaderboardResult {
   const bounded = Math.max(1, Math.min(limit, MAX_LIMIT));
   const filtered = entries.filter(
     (entry) =>
+      (floatMode === 'specific' || entry.input.any_float) &&
       entry.total_cost_cents >= minCostCents && (maxCostCents == null || entry.total_cost_cents <= maxCostCents),
   );
   return { entries: filtered.slice(0, bounded), total_matches: filtered.length };

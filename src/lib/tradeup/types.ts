@@ -9,6 +9,12 @@ export type FloatFit = 'any' | 'specific' | 'miss';
 
 export type FloatSource = 'wear_assumption' | 'exact';
 
+// Which contracts the finder and leaderboard offer:
+//   wear     - only contracts that hold for every float the input wears allow,
+//              so any listing of those wears will do (the default)
+//   specific - also contracts that rely on picking inputs by float
+export type FloatMode = 'wear' | 'specific';
+
 export type TradeupSort = 'cost_per_hit' | 'ev';
 
 export interface TradeupGroupedInput {
@@ -116,6 +122,9 @@ export interface RequestedWearInfo {
   reachable: boolean;
   // True when at least one option lands the wear whatever the input floats.
   any_float_option: boolean;
+  // True when at least one option lands the wear for some input floats only.
+  // Those options are listed in 'specific' float mode.
+  specific_float_option: boolean;
   // The requested wear's float window clamped to the skin's float range; null
   // when the skin does not exist in that wear.
   output_float_range: [number, number] | null;
@@ -126,6 +135,7 @@ export interface RequestedWearInfo {
 export interface TradeupFinderResult {
   requested_wear: RequestedWearInfo;
   sort: TradeupSort;
+  float_mode: FloatMode;
   target: {
     skin_id: string;
     skin_name: string;

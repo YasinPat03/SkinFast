@@ -4,7 +4,7 @@ import { outcomesOf, shapeForTarget, type ContractShape } from '../src/lib/trade
 import { outcomeDistribution, priceOutcomes } from '../src/lib/tradeup/contract';
 import { describeEligibility } from '../src/lib/tradeup/eligibility';
 import { evaluateExactContract, findBestTradeups } from '../src/lib/tradeup/finder';
-import { buildLeaderboard } from '../src/lib/tradeup/leaderboard';
+import { buildLeaderboard, filterLeaderboard } from '../src/lib/tradeup/leaderboard';
 import type { TradeupCombo, TradeupFinderResult } from '../src/lib/tradeup/types';
 import { fixtureCatalog, setQuote } from './helpers/catalog-fixture';
 
@@ -119,7 +119,7 @@ test('outcomes are valued at the last-5-sold average of their exact wear, never 
 
 test('finder: the cheapest own-collection inputs win on cost per hit when floats do not bind', () => {
   const catalog = fixtureCatalog();
-  const result = found(findBestTradeups(catalog, 'a-out1', 'Field-Tested', false));
+  const result = found(findBestTradeups(catalog, 'a-out1', 'Field-Tested', false, 'cost_per_hit', 'specific'));
   result.tradeups.forEach(assertConsistent);
 
   assert.equal(result.requested_wear.reachable, true);
@@ -162,6 +162,42 @@ test('finder: the cheapest own-collection inputs win on cost per hit when floats
   for (const combo of result.tradeups) {
     assert.ok(combo.inputs.every((input) => input.skin_name !== 'MAC-10 | Ghost'));
   }
+});
+
+test('finder: by default only contracts that work with any float are offered', () => {
+  const catalog = fixtureCatalog();
+  const byWear = found(findBestTradeups(catalog, 'a-out1', 'Field-Tested', false));
+  const bySpecific = found(findBestTradeups(catalog, 'a-out1', 'Field-Tested', false, 'cost_per_hit', 'specific'));
+
+  assert.equal(byWear.float_mode, 'wear');
+  assert.ok(byWear.tradeups.length > 0);
+  assert.ok(byWear.tradeups.every((combo) => combo.float_fit === 'any' && !combo.requires_specific_floats));
+  // The cheaper float-dependent contracts are known about but not listed.
+  assert.equal(byWear.requested_wear.specific_float_option, true);
+  assert.ok(bySpecific.tradeups.some((combo) => combo.float_fit === 'specific'));
+  assert.deepEqual(
+    byWear.tradeups,
+    bySpecific.tradeups.filter((combo) => combo.float_fit === 'any'),
+  );
+});
+
+test('finder: a wear that needs specific floats comes back empty by default, not substituted', () => {
+  // The only listed input spans normalized 0-0.14, while M4A4 | Narrow is
+  // Minimal Wear only up to 0.1.
+  const catalog = fixtureCatalog((rows) => {
+    for (const row of rows.variants) {
+      if (row.skin_id === 'a-in1' || row.skin_id === 'a-in2' || row.skin_id === 'b-in1') row.lowest_price_cents = null;
+    }
+    setQuote(rows, 'MP7 | Half (Factory New)', 400, 390);
+  });
+  const byWear = found(findBestTradeups(catalog, 'a-out2', 'Minimal Wear', false));
+  assert.deepEqual(byWear.tradeups, []);
+  assert.equal(byWear.requested_wear.reachable, true);
+  assert.equal(byWear.requested_wear.any_float_option, false);
+  assert.equal(byWear.requested_wear.specific_float_option, true);
+
+  const bySpecific = found(findBestTradeups(catalog, 'a-out2', 'Minimal Wear', false, 'cost_per_hit', 'specific'));
+  assert.equal(bySpecific.tradeups[0].float_fit, 'specific');
 });
 
 test('finder: fillers win when they let a cheap own input land a low-float wear', () => {
@@ -481,4 +517,15 @@ test('leaderboard: a contract with an unlisted or unpriced outcome is excluded',
   assert.equal(unpriced.filter((entry) => entry.input.market_hash_name === 'P250 | Wide (Field-Tested)').length, 0);
   // Float ranges in which that outcome is another wear are unaffected.
   assert.ok(unpriced.some((entry) => entry.input.market_hash_name === 'MP7 | Half (Field-Tested)'));
+});
+
+test('leaderboard: entries tied to a float range are only listed in specific-float mode', () => {
+  const entries = buildLeaderboard(fixtureCatalog());
+  const byWear = filterLeaderboard(entries, { limit: 100 });
+  const bySpecific = filterLeaderboard(entries, { limit: 100, floatMode: 'specific' });
+  assert.ok(byWear.total_matches > 0);
+  assert.ok(byWear.entries.every((entry) => entry.input.any_float));
+  assert.equal(byWear.total_matches, entries.filter((entry) => entry.input.any_float).length);
+  assert.equal(bySpecific.total_matches, entries.length);
+  assert.ok(bySpecific.total_matches > byWear.total_matches);
 });

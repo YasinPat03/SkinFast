@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type {
+  FloatMode,
   RequestedWearInfo,
   TradeupCombo,
   TradeupConcreteInput,
@@ -100,6 +101,7 @@ export default function TradeupResults({
   });
   const [isStatTrak, setIsStatTrak] = useState(false);
   const [sort, setSort] = useState<TradeupSort>('cost_per_hit');
+  const [floatMode, setFloatMode] = useState<FloatMode>('wear');
   const [result, setResult] = useState<TradeupFinderResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -107,13 +109,17 @@ export default function TradeupResults({
   // Does the requested target variant have an active listing? The API answer is fresher, so
   // prefer it whenever it was computed for the current wear/StatTrak selection.
   const selectionMatchesResult =
-    result != null && result.target.wear === wear && result.target.is_stattrak === isStatTrak && result.sort === sort;
+    result != null &&
+    result.target.wear === wear &&
+    result.target.is_stattrak === isStatTrak &&
+    result.sort === sort &&
+    result.float_mode === floatMode;
   const targetWearListed =
     result != null && result.target.wear === wear && result.target.is_stattrak === isStatTrak
       ? result.target.has_active_listing
       : (isStatTrak ? listedWears.stattrak : listedWears.normal).includes(wear);
 
-  async function fetchTradeups() {
+  async function fetchTradeups(floats: FloatMode = floatMode) {
     setLoading(true);
     setError(null);
     setResult(null);
@@ -123,6 +129,7 @@ export default function TradeupResults({
         wear,
         stattrak: isStatTrak.toString(),
         sort,
+        floats,
       });
       const res = await fetch(`/api/tradeup/best?${params}`);
       const data = await res.json();
@@ -187,9 +194,22 @@ export default function TradeupResults({
         )}
 
         <button
-          onClick={fetchTradeups}
+          onClick={() => setFloatMode(floatMode === 'specific' ? 'wear' : 'specific')}
+          aria-pressed={floatMode === 'specific'}
+          title="Also show tradeups that only work if you pick inputs by float"
+          className={`h-11 w-full rounded-lg border text-sm transition-colors md:w-40 ${
+            floatMode === 'specific'
+              ? 'bg-amber-500/20 border-amber-500 text-amber-300'
+              : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:border-zinc-500'
+          }`}
+        >
+          Specific floats {floatMode === 'specific' ? 'on' : 'off'}
+        </button>
+
+        <button
+          onClick={() => fetchTradeups()}
           disabled={loading}
-          className={`primary-action md:w-36 ${hasStatTrak ? '' : 'sm:col-span-2'}`}
+          className={`primary-action md:w-36 ${hasStatTrak ? 'sm:col-span-2' : ''}`}
         >
           {loading ? 'Finding…' : 'Find tradeups'}
         </button>
@@ -198,7 +218,7 @@ export default function TradeupResults({
       <details className="mb-4 text-sm leading-6 text-zinc-400">
         <summary className="py-2">Estimates exclude Steam fees</summary>
         <p className="max-w-prose">
-          Inputs use the lowest listing, which may not qualify. Outcomes average the last five sales for that wear.
+          Tradeups work with any float in the listed wears unless specific floats are on; then the lowest listing may not qualify. Outcomes average the last five sales for that wear.
         </p>
       </details>
 
@@ -234,7 +254,7 @@ export default function TradeupResults({
             </div>
           )}
 
-          {result.requested_wear.reachable && !result.requested_wear.any_float_option && (
+          {result.float_mode === 'specific' && result.requested_wear.reachable && !result.requested_wear.any_float_option && (
             <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
               {describeRequirement(result.requested_wear, result.target.wear)} Qualifying inputs may cost more.
             </div>
@@ -246,7 +266,21 @@ export default function TradeupResults({
             </div>
           )}
 
-          {result.tradeups.length === 0 ? (
+          {result.tradeups.length === 0 && result.requested_wear.specific_float_option ? (
+            <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-3 text-sm text-amber-400">
+              <p>No mix of listed wears guarantees {result.target.wear}. It only works with specific input floats.</p>
+              <button
+                onClick={() => {
+                  setFloatMode('specific');
+                  fetchTradeups('specific');
+                }}
+                disabled={loading}
+                className="secondary-action mt-3"
+              >
+                Show specific-float tradeups
+              </button>
+            </div>
+          ) : result.tradeups.length === 0 ? (
             <p className="text-zinc-400 text-sm py-4">
               No matching tradeups.
             </p>

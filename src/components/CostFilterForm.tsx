@@ -7,12 +7,16 @@ import { Input } from "@/components/ui/input";
 export default function CostFilterForm({
   defaultMinCost,
   defaultMaxCost,
+  defaultSpecificFloats = false,
 }: {
   defaultMinCost?: string;
   defaultMaxCost?: string;
+  defaultSpecificFloats?: boolean;
 }) {
   const [minCost, setMinCost] = useState(defaultMinCost ?? "");
   const [maxCost, setMaxCost] = useState(defaultMaxCost ?? "");
+
+  const [specificFloats, setSpecificFloats] = useState(defaultSpecificFloats);
 
   const minVal = minCost ? parseFloat(minCost) : undefined;
   const maxVal = maxCost ? parseFloat(maxCost) : undefined;
@@ -67,12 +71,28 @@ export default function CostFilterForm({
         </button>
         <Link
           href="/tradeups"
-          onClick={() => { setMinCost(""); setMaxCost(""); }}
+          onClick={() => { setMinCost(""); setMaxCost(""); setSpecificFloats(false); }}
           className="secondary-action"
         >
           Reset
         </Link>
       </div>
+      <label className="col-span-full flex min-h-11 cursor-pointer items-center gap-3 text-sm text-zinc-300">
+        <input
+          type="checkbox"
+          name="floats"
+          value="specific"
+          checked={specificFloats}
+          onChange={(e) => {
+            setSpecificFloats(e.target.checked);
+            if (!maxInvalid) e.target.form?.requestSubmit();
+          }}
+          className="size-4 accent-violet-400"
+        />
+        <span>
+          Include tradeups that need specific floats
+        </span>
+      </label>
       {maxInvalid && (
         <p role="alert" id="rangeError" className="col-span-full text-sm text-red-300">
           Maximum cost must be at least the minimum cost.

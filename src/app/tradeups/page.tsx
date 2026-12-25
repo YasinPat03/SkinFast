@@ -42,14 +42,21 @@ function parseCostParam(value: string | string[] | undefined): number | undefine
 export default async function TradeupsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ minCost?: string; maxCost?: string }>;
+  searchParams: Promise<{ minCost?: string; maxCost?: string; floats?: string }>;
 }) {
   const params = await searchParams;
   const minCostCents = parseCostParam(params.minCost);
   const maxCostCents = parseCostParam(params.maxCost);
 
+  const specificFloats = params.floats === 'specific';
+
   const [leaderboard, dataStatus] = await Promise.all([
-    getTradeupLeaderboard({ minCostCents, maxCostCents, limit: 40 }),
+    getTradeupLeaderboard({
+      minCostCents,
+      maxCostCents,
+      limit: 40,
+      floatMode: specificFloats ? 'specific' : 'wear',
+    }),
     // The page must still render if the status query fails; the notice then says so.
     getDataStatus().catch((error): DataStatus | null => {
       console.error('[tradeups] data status unavailable', error);
@@ -75,6 +82,7 @@ export default async function TradeupsPage({
           <CostFilterForm
             defaultMinCost={params.minCost}
             defaultMaxCost={params.maxCost}
+            defaultSpecificFloats={specificFloats}
           />
 
           <details className="border-t border-white/10 text-sm leading-6 text-zinc-400">
@@ -83,7 +91,11 @@ export default async function TradeupsPage({
               Use 10 identical skins, or 5 for knives and gloves. Souvenirs yield normal items.
             </p>
             <p className="mt-3 max-w-prose">
-              Costs use the lowest cached listing (USD). Check floats before buying.
+              By default every contract works with any float in the listed wear. Turn on specific floats to
+              include contracts that only work inside a float range; check floats before buying those.
+            </p>
+            <p className="mt-3 max-w-prose">
+              Costs use the lowest cached listing (USD).
               Returns average the last five sales per wear. Unlisted items are excluded.
             </p>
           </details>
@@ -96,6 +108,7 @@ export default async function TradeupsPage({
             {minCostCents == null && maxCostCents == null
               ? 'No contracts have complete pricing yet.'
               : 'No tradeups match this cost range.'}
+            {!specificFloats && ' Turn on specific floats to see more.'}
           </div>
         ) : (
           <div className="space-y-4">

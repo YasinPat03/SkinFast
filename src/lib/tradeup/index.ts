@@ -8,6 +8,7 @@ import { evaluateExactContract, findBestTradeups } from './finder';
 import { type TradeupLeaderboardFilters, buildLeaderboard, filterLeaderboard } from './leaderboard';
 import type {
   ExactTradeupInput,
+  FloatMode,
   TradeupCombo,
   TradeupEligibility,
   TradeupFinderResult,
@@ -21,8 +22,9 @@ export async function findBestTradeup(
   wear: string,
   statTrak: boolean,
   sort: TradeupSort = 'cost_per_hit',
+  floatMode: FloatMode = 'wear',
 ): Promise<TradeupFinderResult | { error: string }> {
-  return findBestTradeups(await getCatalog(), skinId, wear, statTrak, sort);
+  return findBestTradeups(await getCatalog(), skinId, wear, statTrak, sort, floatMode);
 }
 
 export async function evaluateTradeupContract(
