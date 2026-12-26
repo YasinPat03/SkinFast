@@ -166,6 +166,10 @@ export function priceOutcomes(
     });
   }
 
+  // Adding shares up in another order moves the last digits, which is enough to
+  // round half a cent both ways. Drop them, so a contract is worth the same everywhere.
+  expectedReturnCents = Math.round(expectedReturnCents * 1e6) / 1e6;
+
   return { avgNormalized, outcomes, expectedReturnCents, hasUnlistedOutcomes, hasUnpricedOutcomes };
 }
 

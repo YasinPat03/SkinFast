@@ -52,18 +52,20 @@ export function buildHref(build: Build): string {
 }
 
 // Opens a leaderboard contract in the builder. One that depends on floats comes
-// with an average float that works.
-export function contractHref({ input, num_inputs }: TradeupLeaderboardEntry): string {
-  const [low, high] = input.required_float_range;
+// with floats that work.
+export function contractHref({ inputs, any_float: anyFloat }: TradeupLeaderboardEntry): string {
   return buildHref({
     statTrak: false,
-    lines: [{
-      skinId: input.skin_id,
-      wear: input.wear_name,
-      souvenir: input.is_souvenir,
-      quantity: num_inputs,
-      float: input.any_float ? null : Math.round(((low + high) / 2) * 1e5) / 1e5,
-    }],
+    lines: inputs.map((input) => {
+      const [low, high] = input.required_float_range;
+      return {
+        skinId: input.skin_id,
+        wear: input.wear_name,
+        souvenir: input.is_souvenir,
+        quantity: input.quantity,
+        float: anyFloat ? null : Math.round(((low + high) / 2) * 1e5) / 1e5,
+      };
+    }),
   });
 }
 

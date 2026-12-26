@@ -62,6 +62,18 @@ costs and case prices stay empty.
 - **Tradeups:** every figure is after Steam's fees. Unchecked costs say "estimate". Outcomes that rarely sell carry a warning. Contracts open in the builder.
 - **Header:** links to all of the above, with a menu on phones and small screens.
 
+## Mixed contracts on the leaderboard
+
+Added after the rest. `/tradeups` now also lists contracts that mix different skins from
+any number of collections, next to the ones made of a single skin.
+
+- "Skins in the contract" switches between all contracts, one skin and mixed.
+- Opening a mix shows what to buy: each skin with its copies, wear, collection, cost and Steam link.
+- "Open in builder" fills in the whole mix, with floats where they matter.
+- Mixes also show up on the home page and on the pages of the collections they use.
+
+It needs no new tables. How it works is in [product.md](product.md), section 7.
+
 ## Under the hood
 
 | What | Where |
@@ -71,6 +83,7 @@ costs and case prices stay empty.
 | Reading Steam's listings for the best contracts and for cases | `src/lib/market/depth.ts` |
 | Usual price, sales counts and stored history | `src/lib/market/history.ts` |
 | Reading and writing the three new tables | `src/lib/market/insight-store.ts` |
+| Finding the best mixes | `src/lib/tradeup/mixes.ts` |
 | Contract builder and its links | `src/lib/tradeup/builder.ts`, `build-url.ts` |
 | Case odds and value | `src/lib/tradeup/cases.ts` |
 | Skin filters, collections and cases | `src/lib/explore.ts` |
@@ -90,4 +103,4 @@ The price sync does two extra Steam requests per run, before its usual work. Set
 
 ## Tests
 
-102 tests, run with `npm test`. They need no database.
+108 tests, run with `npm test`. They need no database.

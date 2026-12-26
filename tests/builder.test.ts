@@ -54,7 +54,7 @@ test('builder: agrees with the exact contract calculator', () => {
 
 test('builder: agrees with the leaderboard, also through its links', () => {
   const catalog = fixtureCatalog();
-  const entries = buildLeaderboard(catalog).filter((entry) => entry.input.any_float);
+  const entries = buildLeaderboard(catalog).filter((entry) => entry.any_float);
   assert.ok(entries.length > 5);
   for (const entry of entries) {
     // The fixture's ids have no "skin-" prefix, which links leave out.

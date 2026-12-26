@@ -6,16 +6,17 @@ import { LoaderCircle } from '@keyline-icons/react/sharp/icons/loader-circle';
 import AmountRange, { amountProblem } from '@/components/AmountRange';
 import { SwitchField } from '@/components/ui/switch';
 import { Segment, SegmentedControl } from '@/components/ui/toggle-group';
-import type { LeaderboardSort } from '@/lib/tradeup/types';
+import type { LeaderboardInputs, LeaderboardSort } from '@/lib/tradeup/types';
 
 export interface LeaderboardFilterValues {
   minCost: string;
   maxCost: string;
   specificFloats: boolean;
   sort: LeaderboardSort;
+  inputs: LeaderboardInputs;
 }
 
-const EMPTY: LeaderboardFilterValues = { minCost: '', maxCost: '', specificFloats: false, sort: 'ev' };
+const EMPTY: LeaderboardFilterValues = { minCost: '', maxCost: '', specificFloats: false, sort: 'ev', inputs: 'all' };
 const TYPING_PAUSE_MS = 450;
 
 function toUrl(values: LeaderboardFilterValues): string {
@@ -24,6 +25,7 @@ function toUrl(values: LeaderboardFilterValues): string {
   if (values.maxCost.trim()) params.set('maxCost', values.maxCost.trim());
   if (values.specificFloats) params.set('floats', 'specific');
   if (values.sort !== 'ev') params.set('sort', values.sort);
+  if (values.inputs !== 'all') params.set('skins', values.inputs);
   return params.size > 0 ? `/tradeups?${params}` : '/tradeups';
 }
 
@@ -80,6 +82,12 @@ export default function LeaderboardFilters({ applied }: { applied: LeaderboardFi
           <Segment value="ev"><span className="sm:hidden">Value</span><span className="max-sm:hidden">Expected value</span></Segment>
           <Segment value="roi">ROI</Segment>
           <Segment value="chance">Profit chance</Segment>
+        </SegmentedControl>
+
+        <SegmentedControl label="Skins in the contract" value={values.inputs} onValueChange={(inputs) => change({ inputs: inputs as LeaderboardInputs })} className="max-sm:w-full">
+          <Segment value="all">All</Segment>
+          <Segment value="single">One skin</Segment>
+          <Segment value="mixed">Mixed</Segment>
         </SegmentedControl>
 
         <AmountRange

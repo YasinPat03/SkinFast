@@ -7,12 +7,19 @@ import { formatPrice, formatSignedPercent, formatSignedPrice } from '@/lib/forma
 import { getTradeupLeaderboard } from '@/lib/tradeup';
 import { contractHref } from '@/lib/tradeup/build-url';
 import type { Catalog } from '@/lib/tradeup/catalog';
+import { contractMakeup, contractName } from '@/lib/tradeup/describe';
 import { getCatalog } from '@/lib/tradeup/catalog-db';
+import type { TradeupLeaderboardEntry } from '@/lib/tradeup/types';
 
 const ROWS = 4;
 
 function top(catalog: Catalog, sort: ExploreSort): ExploreRow[] {
   return exploreSkins(catalog, { query: '', weapon: '', rarity: '', wear: '', kind: 'normal', minCents: null, maxCents: null, sort }).slice(0, ROWS);
+}
+
+function shortName(entry: TradeupLeaderboardEntry): string {
+  const { quantity, name, rest } = contractName(entry);
+  return `${quantity}× ${name}${rest ? ` + ${rest}` : ''}`;
 }
 
 // Three things worth a look right now. The home page works without them, so a
@@ -36,7 +43,7 @@ export default async function MarketToday() {
     <div className="panel grid w-full max-w-6xl divide-white/10 text-left max-lg:divide-y lg:auto-cols-fr lg:grid-flow-col lg:divide-x">
       <Column title={checked.length > 0 ? 'Tradeups that pay' : 'Best tradeups'} more="/tradeups" moreLabel="All tradeups" isEmpty={contracts.length === 0}>
         {contracts.map((entry) => (
-          <Row key={entry.id} href={contractHref(entry)} image={entry.input.image_url} name={`${entry.num_inputs}× ${entry.input.skin_name}`} detail={`${entry.input.wear_name}, ${entry.cost_checked ? '' : 'about '}${formatPrice(entry.total_cost_cents)}`} figure={formatSignedPrice(entry.ev_cents)} note="on average" />
+          <Row key={entry.id} href={contractHref(entry)} image={entry.inputs[0].image_url} name={shortName(entry)} detail={`${contractMakeup(entry)}, ${entry.cost_checked ? '' : 'about '}${formatPrice(entry.total_cost_cents)}`} figure={formatSignedPrice(entry.ev_cents)} note="on average" />
         ))}
       </Column>
       <Column title="Below usual price" more="/skins?sort=discount" moreLabel="All below usual" isEmpty={cheap.length === 0}>

@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const pool = findCollection(await getCatalog(), (await params).slug);
   if (!pool) return { title: 'Collection Not Found | SkinFast' };
   const title = `${pool.name}: Skins and Prices | SkinFast`;
-  const description = `Every skin in ${pool.name} with live Steam prices, what a full set costs, and the best tradeups from it.`;
+  const description = `Every skin in ${pool.name} with live Steam prices, what a full set costs, and the best tradeups with it.`;
   return { title, description, openGraph: { title, description, images: pool.imageUrl ? [pool.imageUrl] : [] } };
 }
 
@@ -64,8 +64,8 @@ export default async function CollectionPage({ params }: Props) {
       {contracts.length > 0 && (
         <section className="panel w-full max-w-6xl overflow-clip">
           <div className="space-y-related p-panel">
-            <h2 className="font-pixel text-pixel-1 text-white">Best tradeups from it</h2>
-            <p className="max-w-prose text-base text-pretty text-zinc-300">Ten of one skin from this collection, ranked by what you gain on average after Steam’s fees.</p>
+            <h2 className="font-pixel text-pixel-1 text-white">Best tradeups with it</h2>
+            <p className="max-w-prose text-base text-pretty text-zinc-300">Contracts that use skins from this collection, some mixed with other collections. Ranked by what you gain on average after Steam’s fees.</p>
           </div>
           <ContractList entries={contracts} />
         </section>

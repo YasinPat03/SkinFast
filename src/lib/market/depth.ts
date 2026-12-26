@@ -19,7 +19,9 @@ import type { TradeupLeaderboardEntry } from '../tradeup/types';
 import { getStoredUsdRate } from './fx-store';
 import { freshOrderBooks, saveOrderBooks } from './insight-store';
 
-const CONTRACT_BOOK_MAX_AGE_HOURS = 6;
+// A mix needs a book for each of its skins. At two requests every five minutes,
+// going through all of them takes most of this time.
+const CONTRACT_BOOK_MAX_AGE_HOURS = 8;
 const CASE_BOOK_MAX_AGE_HOURS = 20;
 // How far down each ranking to look.
 const TOP_CONTRACTS = 40;
@@ -45,7 +47,7 @@ export function depthCandidates(entries: TradeupLeaderboardEntry[]): string[] {
   for (let rank = 0; rank < TOP_CONTRACTS; rank++) {
     for (const ranking of rankings) {
       const entry = ranking[rank];
-      if (entry && entry.ev_cents > 0) names.add(entry.input.market_hash_name);
+      if (entry && entry.ev_cents > 0) for (const input of entry.inputs) names.add(input.market_hash_name);
     }
   }
   return [...names];

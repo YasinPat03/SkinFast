@@ -21,6 +21,10 @@ export type TradeupSort = 'cost_per_hit' | 'ev';
 // of the cost, or by the chance that the result sells for more than it cost.
 export type LeaderboardSort = 'ev' | 'roi' | 'chance';
 
+// Which contracts the leaderboard shows: every kind, those made of one skin
+// repeated, or those that mix different ones.
+export type LeaderboardInputs = 'all' | 'single' | 'mixed';
+
 export interface TradeupGroupedInput {
   skin_id: string;
   skin_name: string;
@@ -227,31 +231,41 @@ export interface TradeupLeaderboardOutcome {
   sold_30d: number | null;
 }
 
+export interface TradeupLeaderboardInput {
+  skin_id: string;
+  skin_name: string;
+  weapon_name: string;
+  image_url: string | null;
+  wear_name: string;
+  market_hash_name: string;
+  collection_id: string;
+  collection_name: string;
+  quantity: number;
+  // Lowest active listing, and the cost of all `quantity` copies.
+  price_cents: number;
+  total_cents: number;
+  cost_checked: boolean;
+  is_souvenir: boolean;
+  // The floats this skin can have in this wear.
+  wear_float_range: [number, number];
+  // The floats the entry's figures hold for when every copy stays inside its own
+  // range. Equal to wear_float_range when any copy of this wear will do.
+  required_float_range: [number, number];
+}
+
 export interface TradeupLeaderboardEntry {
   id: string;
   contract_type: 'standard' | 'gold';
-  collection_id: string;
-  collection_name: string;
   num_inputs: number;
-  input: {
-    skin_id: string;
-    skin_name: string;
-    weapon_name: string;
-    image_url: string | null;
-    wear_name: string;
-    market_hash_name: string;
-    price_cents: number;
-    is_souvenir: boolean;
-    // The floats this skin can have in this wear.
-    wear_float_range: [number, number];
-    // The average input float the figures below hold for. Equal to
-    // wear_float_range when any item of this wear will do.
-    required_float_range: [number, number];
-    any_float: boolean;
-  };
+  // True when the figures hold for any copy of the listed wears.
+  any_float: boolean;
+  // The skins to buy, most copies first. One for a contract of a single skin.
+  inputs: TradeupLeaderboardInput[];
+  // Where they come from; the case for knife and glove contracts.
+  collections: { id: string; name: string }[];
   total_cost_cents: number;
   // True when the cost is the sum of the actual listings, read from the order
-  // book; false when every copy is assumed to cost the lowest price.
+  // books; false when copies of some input are assumed to cost the lowest price.
   cost_checked: boolean;
   // Average return after Steam's fees.
   expected_return_cents: number;

@@ -5,7 +5,7 @@ import { outcomeDistribution, priceOutcomes } from '../src/lib/tradeup/contract'
 import { describeEligibility } from '../src/lib/tradeup/eligibility';
 import { evaluateExactContract, findBestTradeups } from '../src/lib/tradeup/finder';
 import { buildLeaderboard, filterLeaderboard } from '../src/lib/tradeup/leaderboard';
-import type { TradeupCombo, TradeupFinderResult } from '../src/lib/tradeup/types';
+import type { TradeupCombo, TradeupFinderResult, TradeupLeaderboardEntry } from '../src/lib/tradeup/types';
 import { fixtureCatalog, setQuote } from './helpers/catalog-fixture';
 
 function found(result: TradeupFinderResult | { error: string }): TradeupFinderResult {
@@ -475,23 +475,25 @@ test('leaderboard: one entry per float range in which no outcome changes wear', 
   const entries = buildLeaderboard(catalog);
   for (let i = 1; i < entries.length; i++) assert.ok(entries[i - 1].ev_cents >= entries[i].ev_cents);
 
+  const single = entries.filter((entry) => entry.inputs.length === 1);
+
   // P250 | Wide (FT): both outcomes stay Field-Tested for every FT float.
-  const wide = entries.filter((entry) => entry.input.market_hash_name === 'P250 | Wide (Field-Tested)');
+  const wide = single.filter((entry) => entry.inputs[0].market_hash_name === 'P250 | Wide (Field-Tested)');
   assert.equal(wide.length, 1);
-  assert.equal(wide[0].input.any_float, true);
-  assert.deepEqual(wide[0].input.required_float_range, [0.15, 0.38]);
+  assert.equal(wide[0].any_float, true);
+  assert.deepEqual(wide[0].inputs[0].required_float_range, [0.15, 0.38]);
   assert.equal(wide[0].total_cost_cents, 1000);
   assert.equal(wide[0].ev_cents, 871);
   assert.equal(wide[0].roi_percent, 87.1);
 
   // MP7 | Half (FT) spans normalized 0.30-0.76, across which the outcomes
   // change wear four times: five separate, exact entries.
-  const half = entries
-    .filter((entry) => entry.input.market_hash_name === 'MP7 | Half (Field-Tested)')
-    .sort((a, b) => a.input.required_float_range[0] - b.input.required_float_range[0]);
+  const half = single
+    .filter((entry) => entry.inputs[0].market_hash_name === 'MP7 | Half (Field-Tested)')
+    .sort((a, b) => a.inputs[0].required_float_range[0] - b.inputs[0].required_float_range[0]);
   assert.equal(half.length, 5);
-  assert.ok(half.every((entry) => !entry.input.any_float));
-  assert.deepEqual(half[0].input.required_float_range, [0.15, 0.19]);
+  assert.ok(half.every((entry) => !entry.any_float));
+  assert.deepEqual(half[0].inputs[0].required_float_range, [0.15, 0.19]);
   assert.equal(half[0].ev_cents, 1371);
   assert.deepEqual(
     half.map((entry) => entry.outcomes.find((outcome) => outcome.skin_name === 'AK-47 | Full')!.expected_wear),
@@ -499,25 +501,27 @@ test('leaderboard: one entry per float range in which no outcome changes wear', 
   );
 
   // Knife contracts appear, with the vanilla knife priced and phases merged.
-  const gold = entries.find((entry) => entry.contract_type === 'gold' && entry.input.skin_name === 'AWP | Red');
+  const gold = single.find((entry) => entry.contract_type === 'gold' && entry.inputs[0].skin_name === 'AWP | Red');
   assert.ok(gold);
   assert.equal(gold.num_inputs, 5);
-  assert.equal(gold.collection_name, 'Alpha Case');
+  assert.equal(gold.collections[0].name, 'Alpha Case');
   assert.equal(gold.outcome_count, 4);
   assert.equal(gold.outcomes.find((outcome) => outcome.skin_name === '★ Karambit')!.expected_wear, 'Vanilla');
 
   // StatTrak listings are not part of the leaderboard.
-  assert.ok(entries.every((entry) => !entry.input.market_hash_name.includes('StatTrak')));
+  assert.ok(entries.every((entry) => entry.inputs.every((input) => !input.market_hash_name.includes('StatTrak'))));
 });
 
 test('leaderboard: a contract with an unlisted or unpriced outcome is excluded', () => {
+  const withWide = (entries: TradeupLeaderboardEntry[]) =>
+    entries.filter((entry) => entry.inputs.length === 1 && entry.inputs[0].market_hash_name === 'P250 | Wide (Field-Tested)');
   const unlisted = buildLeaderboard(fixtureCatalog((rows) => setQuote(rows, 'M4A4 | Narrow (Field-Tested)', null, 1400)));
-  assert.equal(unlisted.filter((entry) => entry.input.market_hash_name === 'P250 | Wide (Field-Tested)').length, 0);
+  assert.equal(withWide(unlisted).length, 0);
 
   const unpriced = buildLeaderboard(fixtureCatalog((rows) => setQuote(rows, 'M4A4 | Narrow (Field-Tested)', 1500, null)));
-  assert.equal(unpriced.filter((entry) => entry.input.market_hash_name === 'P250 | Wide (Field-Tested)').length, 0);
+  assert.equal(withWide(unpriced).length, 0);
   // Float ranges in which that outcome is another wear are unaffected.
-  assert.ok(unpriced.some((entry) => entry.input.market_hash_name === 'MP7 | Half (Field-Tested)'));
+  assert.ok(unpriced.some((entry) => entry.inputs[0].market_hash_name === 'MP7 | Half (Field-Tested)'));
 });
 
 test('leaderboard: entries tied to a float range are only listed in specific-float mode', () => {
@@ -525,9 +529,12 @@ test('leaderboard: entries tied to a float range are only listed in specific-flo
   const byWear = filterLeaderboard(entries, { limit: 100 });
   const bySpecific = filterLeaderboard(entries, { limit: 100, floatMode: 'specific' });
   assert.ok(byWear.total_matches > 0);
-  assert.ok(byWear.entries.every((entry) => entry.input.any_float));
-  assert.equal(byWear.total_matches, entries.filter((entry) => entry.input.any_float).length);
-  assert.equal(bySpecific.total_matches, entries.length);
+  assert.ok(byWear.entries.every((entry) => entry.any_float));
+  // Mixes that look like a better one are folded into it; single skins never are.
+  const singles = filterLeaderboard(entries, { limit: 100, inputs: 'single' });
+  assert.equal(singles.total_matches, entries.filter((entry) => entry.any_float && entry.inputs.length === 1).length);
+  const allSingles = filterLeaderboard(entries, { limit: 100, inputs: 'single', floatMode: 'specific' });
+  assert.equal(allSingles.total_matches, entries.filter((entry) => entry.inputs.length === 1).length);
   assert.ok(bySpecific.total_matches > byWear.total_matches);
 });
 
@@ -548,7 +555,7 @@ test('leaderboard: sorting reorders the same matches and leaves the shared list 
 
   for (const sort of ['ev', 'roi', 'chance'] as const) {
     const result = filterLeaderboard(entries, { ...options, sort });
-    assert.equal(result.total_matches, entries.length);
+    assert.ok(result.total_matches > 0);
     for (let i = 1; i < result.entries.length; i++) {
       assert.ok(result.entries[i - 1][values[sort]] >= result.entries[i][values[sort]], `${sort} at ${i}`);
     }
@@ -565,7 +572,7 @@ const setAsks = (name: string, asks: number[]) => (rows: ReturnType<typeof impor
 test('leaderboard: a read order book replaces ten times the lowest price', () => {
   const name = 'P250 | Wide (Field-Tested)';
   const entryFor = (asks?: number[]) =>
-    buildLeaderboard(fixtureCatalog(asks && setAsks(name, asks))).find((entry) => entry.input.market_hash_name === name);
+    buildLeaderboard(fixtureCatalog(asks && setAsks(name, asks))).find((entry) => entry.inputs.length === 1 && entry.inputs[0].market_hash_name === name);
 
   const assumed = entryFor()!;
   assert.equal(assumed.total_cost_cents, 1000);
@@ -602,6 +609,6 @@ test('usual price takes over from the five-sale average once it is known', () =>
   const variant = catalog.itemBySkinId.get('a-out1')!.variants.find((entry) => entry.marketHashName === 'AK-47 | Full (Field-Tested)')!;
   assert.equal(variant.saleCents, 2000);
   assert.equal(variant.netCents, 1739);
-  const entry = buildLeaderboard(catalog).find((candidate) => candidate.input.market_hash_name === 'P250 | Wide (Field-Tested)')!;
+  const entry = buildLeaderboard(catalog).find((candidate) => candidate.inputs.length === 1 && candidate.inputs[0].market_hash_name === 'P250 | Wide (Field-Tested)')!;
   assert.equal(entry.slow_chance, 0.5);
 });

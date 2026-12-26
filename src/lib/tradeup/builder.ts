@@ -171,7 +171,7 @@ export function evaluateBuild(catalog: Catalog, build: Build): BuildEvaluation {
 
   // Costs and chances only describe a full contract. Until then, scale the cost
   // up to full size so the figures answer "what if the rest is more of the same".
-  const cost = (base.cost_cents / slots.length) * size;
+  const cost = (base.cost_cents * size) / slots.length;
   base.result = {
     expected_return_cents: Math.round(priced.expectedReturnCents),
     ev_cents: Math.round(priced.expectedReturnCents - cost),

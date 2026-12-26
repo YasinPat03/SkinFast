@@ -105,6 +105,7 @@ Design the phone layout on purpose. Don't just let the desktop one shrink.
 
 - `sm` (640px) adds columns and space. `lg` (1024px) turns stacked rows into column tables.
 - List rows use a grid class like `.contract-row` or `.case-row`: name and main figure on the first line, bar and second figure on the next.
+- A row that lists several skins, like a mix, gives the names the full width and puts the figures on the lines below.
 - Show the two or three filters people reach for and put the rest behind "More filters". Open them if the link already sets one.
 - Let names wrap. Don't cut them off with an ellipsis.
 - Nothing scrolls sideways at 390px.
@@ -242,6 +243,7 @@ Design all of these before calling a page finished.
   - "tradeup", one word, and "contract" for one specific set of inputs
   - "usual price" for the middle of recent sales
   - "you keep" for money after fees, "come out ahead" for making a profit
+  - "mix" for a contract made of different skins, "mix from 3 collections" for where they come from
   - "wear", "float", "StatTrak", "Souvenir"
 - Use curly apostrophes (’) in visible text, and `$1,234.56` for money.
 

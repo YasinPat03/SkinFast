@@ -72,27 +72,25 @@ export async function getTradeupEligibility(skinId: string): Promise<TradeupElig
 }
 
 // The leaderboard is derived from the catalog, so it is rebuilt exactly when
-// the catalog is reloaded and shared by every request in between.
-const leaderboards = new WeakMap<Catalog, TradeupLeaderboardEntry[]>();
+// the catalog is reloaded and shared by every request in between. Mixes that need
+// specific floats take longest to find, so they wait until someone asks for them.
+const leaderboards = new WeakMap<Catalog, Partial<Record<FloatMode, TradeupLeaderboardEntry[]>>>();
 
-function leaderboardOf(catalog: Catalog): TradeupLeaderboardEntry[] {
-  let entries = leaderboards.get(catalog);
-  if (!entries) {
-    entries = buildLeaderboard(catalog);
-    leaderboards.set(catalog, entries);
-  }
-  return entries;
+function leaderboardOf(catalog: Catalog, floatMode: FloatMode = 'wear'): TradeupLeaderboardEntry[] {
+  let built = leaderboards.get(catalog);
+  if (!built) leaderboards.set(catalog, (built = {}));
+  return (built[floatMode] ??= buildLeaderboard(catalog, floatMode));
 }
 
 export async function getTradeupLeaderboard(
   filters: TradeupLeaderboardFilters = {},
 ): Promise<TradeupLeaderboardResult> {
-  return filterLeaderboard(leaderboardOf(await getCatalog()), filters);
+  return filterLeaderboard(leaderboardOf(await getCatalog(), filters.floatMode), filters);
 }
 
-// The best contracts whose inputs come from one collection.
+// The best contracts with an input from this collection, alone or in a mix.
 export async function getCollectionTradeups(collectionId: string, limit: number): Promise<TradeupLeaderboardEntry[]> {
-  const entries = leaderboardOf(await getCatalog()).filter((entry) => entry.collection_id === collectionId);
+  const entries = leaderboardOf(await getCatalog()).filter((entry) => entry.collections.some(({ id }) => id === collectionId));
   return filterLeaderboard(entries, { limit }).entries;
 }
 

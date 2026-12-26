@@ -81,6 +81,38 @@ opening costs. The worst, Operation Bravo Case, gives back 21%.
 The weakest input is wear odds, which Valve has never published. The page says so.
 Terminals are left out: they show an offer and a price instead of taking a key.
 
+## 7. Contracts that mix collections
+
+The leaderboard used to know only one kind of contract: ten of the same skin. People
+mix, because floats average out. A few cheap, clean copies from one collection make
+room for worn copies from another, and the result still comes out in the better wear.
+
+`tradeup/mixes.ts` looks for the best mix over all collections at once, with no limit
+on how many go in. That is possible because, while no outcome changes wear, every
+skin adds a fixed amount to the result. The search goes through each range of floats
+where that holds and drops the ones that can't pay. In 51 made-up markets small enough
+to try every contract, it found the best one each time. On the real catalog it takes
+about 0.2 seconds, and 0.8 with contracts that need specific floats.
+
+| Contracts that pay after fees and work with any float | Count |
+| --- | --- |
+| One skin repeated | 15 |
+| Mixes, without near copies of a better one | 25 |
+| Of those, from two collections | 12 |
+| From three or four | 8 |
+
+The other five mix skins from one collection. Three rules keep the list useful:
+
+- A mix is listed only if it makes money on average. There is no end to the ones that don't.
+- Of two mixes that are more than half the same, only the better one stays.
+- A mix that needs specific floats has to work for at least the cleaner half of every
+  wear in it, so the copies can really be found.
+
+A mix is an estimate until the listings of every skin in it have been read. When this
+was written none of these 25 had been, so expect some to drop out as the checks reach
+them. There is more to read too: 164 listings instead of 100. They are now read again
+after 8 hours instead of 6, so that a full round fits at two requests per run.
+
 ## Turned down, and why
 
 - **Inventory import.** Steam limits those requests per address, the same limit the
@@ -94,8 +126,7 @@ Terminals are left out: they show an offer and a price instead of taking a key.
 ## Next, in order
 
 1. Price alerts ("tell me when it's 10% below usual"). The data is there; it needs accounts or email.
-2. Contracts that mix two collections on the leaderboard. The finder already does this for one target skin.
-3. A second market, to show where selling leaves you more than Steam does.
+2. A second market, to show where selling leaves you more than Steam does.
 
 ## Running it
 

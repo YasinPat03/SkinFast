@@ -130,13 +130,15 @@ test('collections and cases are found by their address', () => {
 test('depth check: reads the best contracts first and skips losing ones', async () => {
   const { depthCandidates } = await import('../src/lib/market/depth');
   const entry = (name: string, ev: number, roi: number, any = true) => ({
-    ev_cents: ev, roi_percent: roi, profit_chance: 0.5, total_cost_cents: 100, input: { market_hash_name: name, any_float: any },
+    ev_cents: ev, roi_percent: roi, profit_chance: 0.5, total_cost_cents: 100, any_float: any, num_inputs: 10, inputs: name.split('+').map((part) => ({ market_hash_name: part, quantity: 5 })),
   }) as TradeupLeaderboardEntry;
   // Sorted by expected value, as the leaderboard hands them over.
   const names = depthCandidates([entry('float', 900, 1, false), entry('big', 500, 2), entry('small', 10, 90), entry('loss', -5, -5)]);
   assert.deepEqual(new Set(names.slice(0, 3)), new Set(['float', 'big', 'small']));
   assert.ok(!names.includes('loss'));
   assert.equal(names.length, 3);
+  // A mix is only checked once every skin in it is.
+  assert.deepEqual(depthCandidates([entry('one+two+three', 100, 1)]), ['one', 'two', 'three']);
   assert.ok(Array.isArray(depthCandidates(buildLeaderboard(fixtureCatalog()))));
 });
 
