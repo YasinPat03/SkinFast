@@ -8,9 +8,10 @@
  * Window heights on wide screens. The home page uses them to fit its search and
  * its three lists in the window: four rows each, three at lg-medium, two at lg-short.
  * Names wrap in the narrow columns below 72rem, so lg-short starts sooner there.
+ * lg-medium has to cover every window lg-short does.
  */
-@custom-variant lg-medium (@media (width >= 64rem) and (height < 52rem));
-@custom-variant lg-short (@media (width >= 64rem) and (height < 48rem), @media (64rem <= width < 72rem) and (height < 52rem));
+@custom-variant lg-medium (@media (width >= 64rem) and (height < 49rem), @media (64rem <= width < 72rem) and (height < 56rem));
+@custom-variant lg-short (@media (width >= 64rem) and (height < 45rem), @media (64rem <= width < 72rem) and (height < 56rem));
 
 /*
  * Spacing. Every distance is a step of one 4px unit (0.25rem), named after the

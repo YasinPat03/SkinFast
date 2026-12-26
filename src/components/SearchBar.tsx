@@ -28,7 +28,6 @@ interface SearchResponse {
   failed: boolean;
 }
 
-const EXAMPLES = ['Redline', 'Doppler', 'Fade'];
 const RECENT_KEY = 'skinfast:recent';
 const RECENT_LIMIT = 5;
 
@@ -286,21 +285,6 @@ export default function SearchBar({ variant }: { variant: 'hero' | 'header' }) {
           ))}
         </div>
       </div>
-
-      {hero && (
-        <div role="group" aria-label="Example searches" className={`mt-related flex items-center justify-center text-sm ${showList || showMessage ? 'invisible' : ''}`}>
-          {EXAMPLES.map((example) => (
-            <button
-              key={example}
-              type="button"
-              className="min-h-11 px-control font-medium text-white underline decoration-white/50 underline-offset-4 hover:decoration-white"
-              onClick={() => { changeQuery(example); inputRef.current?.focus(); }}
-            >
-              {example}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
