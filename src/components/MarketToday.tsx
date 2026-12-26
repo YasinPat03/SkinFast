@@ -40,17 +40,18 @@ export default async function MarketToday() {
   });
   if (!data) return null;
   const [catalog, { entries }] = data;
-  const positive = entries.filter((entry) => entry.ev_cents > 0);
-  // Only a cost read from the actual listings backs up "pays".
-  const checked = positive.filter((entry) => entry.cost_checked);
-  const contracts = (checked.length > 0 ? checked : positive).slice(0, ROWS);
+  // A cost read from the actual listings comes before an estimate, which can only turn out worse.
+  const contracts = entries
+    .filter((entry) => entry.ev_cents > 0)
+    .sort((a, b) => Number(b.cost_checked) - Number(a.cost_checked))
+    .slice(0, ROWS);
   const cheap = top(catalog, 'discount');
   const rising = top(catalog, 'rising');
   if (contracts.length + cheap.length + rising.length === 0) return null;
 
   return (
     <div className="panel grid w-full max-w-6xl divide-white/10 text-left max-lg:divide-y lg:auto-cols-fr lg:grid-flow-col lg:divide-x">
-      <Column title={checked.length > 0 ? 'Trade ups that pay' : 'Best trade ups'} more="/tradeups" moreLabel="All trade ups" isEmpty={contracts.length === 0}>
+      <Column title="Best trade ups" more="/tradeups" moreLabel="All trade ups" isEmpty={contracts.length === 0}>
         {contracts.map((entry) => (
           <Row key={entry.id} href={contractHref(entry)} image={entry.inputs[0].image_url} {...contractRow(entry)} figure={formatSignedPrice(entry.ev_cents)} note="on average" />
         ))}

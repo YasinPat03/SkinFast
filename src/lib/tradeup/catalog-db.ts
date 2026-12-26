@@ -32,9 +32,14 @@ export const CATALOG_PRICES_TAG = 'catalog-prices';
 const STATIC_CACHE_TTL_SEC = 24 * 60 * 60;
 const QUOTES_CACHE_TTL_SEC = 60 * 60;
 
-// Per-process memory TTL keeps warm instances from gunzipping and rebuilding
-// the Catalog + WeakMap leaderboard on every request.
-const CATALOG_TTL_MS = 10 * 60_000;
+// The shared cache hands out a snapshot that is due once more, and has the server that
+// asked replace it in the background. That server asks again after the first of these,
+// then waits twice as long each time, so an outage doesn't set off a flood of reads.
+const FIRST_RETRY_MS = 5_000;
+const LAST_RETRY_MS = 10 * 60_000;
+
+// How long a page waits for newer prices before it makes do with the ones in memory.
+const MAX_WAIT_MS = 3_000;
 
 export interface StaticVariantRow {
   id: number;
@@ -91,6 +96,13 @@ interface QuoteRow {
   last_sale_at: string | null;
 }
 
+// What the shared cache holds. Servers with the same snapshots show the same figures.
+interface Snapshot {
+  // When it was read from the database (ms since epoch).
+  readAt: number;
+  data: string;
+}
+
 export function encodeGzipJson(value: unknown): string {
   return gzipSync(Buffer.from(JSON.stringify(value))).toString('base64');
 }
@@ -140,7 +152,7 @@ export function mergeCatalogRows(
   };
 }
 
-async function fetchStaticCatalogEncoded(): Promise<string> {
+async function fetchStaticCatalogEncoded(): Promise<Snapshot> {
   const [skins, collections, collectionSkins, crates, crateSkins, variants] = await Promise.all([
     sql<SkinRow[]>`
       SELECT id, name, weapon_name, rarity_id, rarity_name, min_float, max_float, image_url
@@ -170,10 +182,11 @@ async function fetchStaticCatalogEncoded(): Promise<string> {
       )
     `,
   ]);
-  return encodeGzipJson({ skins, collections, collectionSkins, crates, crateSkins, variants } satisfies StaticCatalogData);
+  const data = encodeGzipJson({ skins, collections, collectionSkins, crates, crateSkins, variants } satisfies StaticCatalogData);
+  return { readAt: Date.now(), data };
 }
 
-async function fetchPriceQuotesEncoded(): Promise<string> {
+async function fetchPriceQuotesEncoded(): Promise<Snapshot> {
   const [rows, insights, cases] = await Promise.all([fetchQuoteRows(), fetchInsights(), fetchCasePrices()]);
   const insightById = new Map(insights.map((row) => [row.id, row]));
   const quotes = rows.map((row): PriceQuoteTuple => {
@@ -183,7 +196,10 @@ async function fetchPriceQuotesEncoded(): Promise<string> {
     const stats = [...base, more.usual_cents, more.sold_30d, more.change_30d] as const;
     return more.asks ? [...stats, more.asks] : [...stats];
   });
-  return encodeGzipJson({ quotes, casePrices: cases } satisfies QuotesPayload);
+  const prices = { readAt: Date.now(), data: encodeGzipJson({ quotes, casePrices: cases } satisfies QuotesPayload) };
+  // Other servers get these from the shared cache now, so don't show the old ones any longer.
+  if (cached) show(cached.metadata, prices);
+  return prices;
 }
 
 async function fetchInsights(): Promise<InsightRow[]> {
@@ -226,13 +242,13 @@ async function fetchQuoteRows(): Promise<QuoteRow[]> {
 
 const getCachedStaticCatalogEncoded = unstable_cache(
   fetchStaticCatalogEncoded,
-  ['tradeup-catalog-static-v2'],
+  ['tradeup-catalog-static-v3'],
   { revalidate: STATIC_CACHE_TTL_SEC, tags: [CATALOG_METADATA_TAG] },
 );
 
 const getCachedPriceQuotesEncoded = unstable_cache(
   fetchPriceQuotesEncoded,
-  ['tradeup-catalog-quotes-v2'],
+  ['tradeup-catalog-quotes-v3'],
   { revalidate: QUOTES_CACHE_TTL_SEC, tags: [CATALOG_PRICES_TAG] },
 );
 
@@ -248,46 +264,79 @@ async function runWithDataCache<T>(cachedFn: () => Promise<T>, fallback: () => P
   }
 }
 
-let cached: { catalog: Catalog; expiresAt: number } | null = null;
+// Each server keeps the catalog it built in memory, so it isn't unzipped and rebuilt
+// (nor the leaderboard) on every request. It asks for new prices when the shared
+// snapshot is due. On a timer of its own, every server would move to new prices at a
+// different moment, and reloading a page would jump back and forth between old and
+// new figures.
+let cached: { catalog: Catalog; metadata: Snapshot; pricesReadAt: number } | null = null;
+let askAt = 0;
+let retryMs = FIRST_RETRY_MS;
 let inflight: Promise<Catalog> | null = null;
 
-export async function loadCatalogRows(): Promise<CatalogRows> {
-  const [staticEncoded, quotesEncoded] = await Promise.all([
+// Never goes back to older prices.
+function show(metadata: Snapshot, prices: Snapshot): Catalog {
+  if (cached) {
+    const newer = prices.readAt - cached.pricesReadAt || metadata.readAt - cached.metadata.readAt;
+    if (newer <= 0) return cached.catalog;
+  }
+  const { quotes, casePrices } = decodeGzipJson<QuotesPayload>(prices.data);
+  const rows = mergeCatalogRows(decodeGzipJson<StaticCatalogData>(metadata.data), quotes, casePrices);
+  cached = { catalog: buildCatalog(rows), metadata, pricesReadAt: prices.readAt };
+  return cached.catalog;
+}
+
+function askLater(): void {
+  askAt = Date.now() + retryMs;
+  retryMs = Math.min(retryMs * 2, LAST_RETRY_MS);
+}
+
+async function loadCatalog(): Promise<Catalog> {
+  const [metadata, prices] = await Promise.all([
     runWithDataCache(getCachedStaticCatalogEncoded, fetchStaticCatalogEncoded),
     runWithDataCache(getCachedPriceQuotesEncoded, fetchPriceQuotesEncoded),
   ]);
-  const { quotes, casePrices } = decodeGzipJson<QuotesPayload>(quotesEncoded);
-  return mergeCatalogRows(decodeGzipJson<StaticCatalogData>(staticEncoded), quotes, casePrices);
+  const dueAt = prices.readAt + QUOTES_CACHE_TTL_SEC * 1000;
+  if (dueAt > Date.now()) {
+    askAt = dueAt;
+    retryMs = FIRST_RETRY_MS;
+  } else {
+    askLater();
+  }
+  return show(metadata, prices);
+}
+
+// Waits even with an older copy at hand, because another server may already be showing
+// the new prices. The older copy has to do when loading fails or takes too long.
+async function refreshCatalog(): Promise<Catalog> {
+  if (!cached) return loadCatalog();
+  const tooLong = new Promise<never>((_, reject) => {
+    setTimeout(() => reject(new Error(`No answer in ${MAX_WAIT_MS} ms`)), MAX_WAIT_MS).unref();
+  });
+  try {
+    return await Promise.race([loadCatalog(), tooLong]);
+  } catch (error) {
+    console.error('[tradeup-catalog] refresh failed', error);
+    askLater();
+    return cached.catalog;
+  }
 }
 
 export async function getCatalog(): Promise<Catalog> {
-  if (cached && cached.expiresAt > Date.now()) return cached.catalog;
+  if (cached && askAt > Date.now()) return cached.catalog;
 
-  if (!inflight) {
-    inflight = loadCatalogRows()
-      .then((rows) => {
-        const catalog = buildCatalog(rows);
-        cached = { catalog, expiresAt: Date.now() + CATALOG_TTL_MS };
-        return catalog;
-      })
-      .finally(() => {
-        inflight = null;
-      });
-  }
-
-  if (cached) {
-    // Serve the stale copy; a failed refresh is logged and retried next call.
-    inflight.catch((error) => console.error('[tradeup-catalog] refresh failed', error));
-    return cached.catalog;
-  }
+  inflight ??= refreshCatalog().finally(() => {
+    inflight = null;
+  });
   return inflight;
 }
 
-// Called after prices or metadata are written in this process. Price writes only
-// clear this instance's RAM copy so the shared 60m Data Cache is not busted on
-// every 5-minute cron tick; metadata imports also revalidate the 24h static tag.
+// Called after prices or metadata are written in this process, which then asks for
+// them again. A script reads the new prices from the database. A server gets the
+// shared snapshot, which price writes leave alone: a cron tick every 5 minutes would
+// otherwise read everything again. Metadata imports do revalidate the 24h static tag.
 export function invalidateCatalog(options: { metadata?: boolean } = {}): void {
-  if (cached) cached.expiresAt = 0;
+  askAt = 0;
   if (options.metadata) {
     try {
       revalidateTag(CATALOG_METADATA_TAG, 'max');
