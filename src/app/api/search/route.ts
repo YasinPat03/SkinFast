@@ -63,7 +63,10 @@ export async function GET(request: NextRequest) {
   // Order by relevance: prefer exact pattern_name start matches, then alphabetical
   try {
     const results = await sql.unsafe(
-      `SELECT id, name, weapon_name, pattern_name, rarity_id, rarity_name, image_url
+      // Of several phases with one name, the one with the market listings has the
+      // page under that name; the others keep their own pages (see skin/[slug]).
+      `SELECT id, name, weapon_name, pattern_name, rarity_id, rarity_name, image_url,
+              EXISTS (SELECT 1 FROM skin_variants sv WHERE sv.skin_id = skins.id) AS is_main
        FROM skins
        WHERE ${whereClause}
        ORDER BY

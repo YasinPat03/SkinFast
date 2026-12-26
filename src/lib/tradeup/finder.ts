@@ -488,7 +488,7 @@ export function evaluateExactContract(
     const item = catalog.itemBySkinId.get(input.skin_id);
     if (!item) return { error: `Input skin not found: ${input.skin_id}` };
     if (item.kind !== 'weapon') {
-      return { error: `Knives and gloves cannot be used as tradeup inputs (${item.name})` };
+      return { error: `Knives and gloves cannot be used as trade up inputs (${item.name})` };
     }
     if (item.rarityId !== shape.inputRarityId) return { error: `Invalid input rarity for ${item.name}` };
 

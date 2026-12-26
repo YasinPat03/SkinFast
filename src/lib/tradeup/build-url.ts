@@ -53,7 +53,7 @@ export function buildHref(build: Build): string {
 
 // Opens a leaderboard contract in the builder. One that depends on floats comes
 // with floats that work.
-export function contractHref({ inputs, any_float: anyFloat }: TradeupLeaderboardEntry): string {
+export function contractHref({ inputs, any_float: anyFloat }: Pick<TradeupLeaderboardEntry, 'inputs' | 'any_float'>): string {
   return buildHref({
     statTrak: false,
     lines: inputs.map((input) => {

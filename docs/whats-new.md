@@ -51,15 +51,15 @@ costs and case prices stay empty.
 | Page | What it does |
 | --- | --- |
 | `/skins` | Every skin, with filters for weapon, rarity, wear, version and price. Sorts by most sold, furthest below usual price, rising, falling, cheapest and dearest. |
-| `/collections` | Every collection that has skins. Each one shows its skins by rarity, what one of each costs, and its best tradeups. |
+| `/collections` | Every collection that has skins. Each one shows its skins by rarity, what one of each costs, and its best trade ups. |
 | `/cases` | Every case, ranked by how much of your money an opening gives back. Each one shows the odds, what each rarity is worth and where the money comes from. |
 | `/tradeups/build` | The contract builder. Add any skins, set floats if you like, and see cost, outcomes and what you keep. The link holds the whole contract. |
 
 ## Changed pages
 
-- **Home:** best tradeups, skins below their usual price and skins that are rising, under the search.
+- **Home:** best trade ups, skins below their usual price and skins that are rising, under the search.
 - **Skin pages:** a price history chart, usual price, copies sold, links to the collection and case, and the odds of unboxing the skin.
-- **Tradeups:** every figure is after Steam's fees. Unchecked costs say "estimate". Outcomes that rarely sell carry a warning. Contracts open in the builder.
+- **Trade ups:** every figure is after Steam's fees. Unchecked costs say "estimate". Outcomes that rarely sell carry a warning. Contracts open in the builder.
 - **Header:** links to all of the above, with a menu on phones and small screens.
 
 ## Mixed contracts on the leaderboard
@@ -73,6 +73,19 @@ any number of collections, next to the ones made of a single skin.
 - Mixes also show up on the home page and on the pages of the collections they use.
 
 It needs no new tables. How it works is in [product.md](product.md), section 7.
+
+## Being found in search
+
+- **Skin addresses are readable:** `/skin/ak-47-redline` instead of `/skin/skin-…`. Old links redirect.
+  Each phase of a Doppler keeps its own page under its id and points search engines to the main one.
+- **`/skins/[weapon]`:** a page for every weapon and group, such as `/skins/ak-47` and `/skins/knives`.
+- **`/guides`:** how trade ups work, why most lose money, and case odds.
+- **Titles, descriptions and link previews** all come from `src/lib/page-metadata.ts`.
+- **The sitemap** lists each skin once, with the date of its last sale.
+- **Lighter pages:** Steam sends pictures at the size they're shown, and rows on `/tradeups` and
+  skin pages draw their contents when opened.
+
+None of it needs a change to the database.
 
 ## Under the hood
 
@@ -103,4 +116,4 @@ The price sync does two extra Steam requests per run, before its usual work. Set
 
 ## Tests
 
-108 tests, run with `npm test`. They need no database.
+117 tests, run with `npm test`. They need no database.

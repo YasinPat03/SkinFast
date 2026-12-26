@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'SkinFast',
     short_name: 'SkinFast',
-    description: 'CS2 skin prices and tradeup calculator',
+    description: 'CS2 skin prices and trade up calculator',
     start_url: '/',
     display: 'standalone',
     background_color: '#09090b',

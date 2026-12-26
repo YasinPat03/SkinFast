@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type ExploreFilters, casesOf, collectionsOf, exploreSkins, findCase, findCollection, slugOf, tiersOf } from '../src/lib/explore';
+import { type ExploreFilters, casesOf, collectionsOf, exploreSkins, findCase, findCollection, tiersOf } from '../src/lib/explore';
+import { slugOf } from '../src/lib/slug';
 import { sellerReceives } from '../src/lib/market/fees';
 import type { HistoryPoint } from '../src/lib/market/history';
 import { niceTicks, toSeries } from '../src/lib/market/series';

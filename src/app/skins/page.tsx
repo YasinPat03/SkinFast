@@ -3,10 +3,14 @@ import Link from 'next/link';
 import { QuestionMark } from 'trazo-stickers';
 import ExploreFilters, { type SelectOptions } from '@/components/ExploreFilters';
 import SkinTile, { TileGrid } from '@/components/SkinTile';
-import { type ExploreKind, type ExploreRow, type ExploreSort, WEAPON_GROUPS, discountOf, exploreSkins } from '@/lib/explore';
+import WeaponLinks from '@/components/WeaponLinks';
+import { type ExploreKind, type ExploreRow, type ExploreSort, WEAPON_GROUPS, discountOf, exploreSkins, findWeaponPage, weaponHref } from '@/lib/explore';
 import { type ExploreValues, exploreHref } from '@/lib/explore-url';
 import { formatPrice, formatSignedPercent, pluralize } from '@/lib/format';
+import { pageMetadata } from '@/lib/page-metadata';
 import { WEAR_ORDER, shortWear } from '@/lib/skin-display';
+import { skinHref, slugOf } from '@/lib/slug';
+import type { Catalog } from '@/lib/tradeup/catalog';
 import { getCatalog } from '@/lib/tradeup/catalog-db';
 import { RARITY_NAMES } from '@/lib/tradeup/rules';
 
@@ -53,17 +57,8 @@ function readValues(params: Params): ExploreValues {
   };
 }
 
-export const metadata: Metadata = {
-  title: 'All CS2 Skins and Prices | SkinFast',
-  description: 'Every CS2 skin with live Steam prices. Sort by what sells most, what’s rising or falling, and what’s listed below its usual price.',
-};
-
-export default async function SkinsPage({ searchParams }: { searchParams: Promise<Params> }) {
-  const params = await searchParams;
-  const values = readValues(params);
-  const sort = (values.sort || 'popular') as ExploreSort;
-  const catalog = await getCatalog();
-  const rows = exploreSkins(catalog, {
+function rowsFor(catalog: Catalog, values: ExploreValues): ExploreRow[] {
+  return exploreSkins(catalog, {
     query: values.q,
     weapon: values.weapon,
     rarity: values.rarity,
@@ -71,15 +66,43 @@ export default async function SkinsPage({ searchParams }: { searchParams: Promis
     kind: (values.kind || 'normal') as ExploreKind,
     minCents: toCents(values.min),
     maxCents: toCents(values.max),
-    sort,
+    sort: (values.sort || 'popular') as ExploreSort,
   });
+}
+
+function pageOf(rows: ExploreRow[], params: Params): { page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  return { pages, page: Math.min(pages, Math.max(1, Number.parseInt(first(params.page), 10) || 1)) };
+}
+
+// Every page of the full list is a page of its own to search engines. A weapon has
+// a better page to send them to, and any other filter is a view of the full list.
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
+  const params = await searchParams;
+  const { weapon, ...others } = readValues(params);
+  const isPlain = Object.values(others).every((value) => !value.trim());
+  const catalog = await getCatalog();
+  const weaponPage = isPlain && weapon ? findWeaponPage(catalog, slugOf(weapon)) : null;
+  const { page } = isPlain && !weapon ? pageOf(rowsFor(catalog, readValues(params)), params) : { page: 1 };
+  return pageMetadata({
+    title: `All CS2 Skins and Prices${page > 1 ? `, Page ${page}` : ''}`,
+    description: 'Every CS2 skin with live Steam prices. Sort by what sells most, what’s rising or falling, and what’s listed below its usual price.',
+    path: weaponPage ? weaponHref(weaponPage.name) : exploreHref({}, page),
+  });
+}
+
+export default async function SkinsPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
+  const values = readValues(params);
+  const sort = (values.sort || 'popular') as ExploreSort;
+  const catalog = await getCatalog();
+  const rows = rowsFor(catalog, values);
   const hasCounts = rows.some((row) => row.variant.sold30d != null);
   const note = sort === 'popular' && rows.length > 0 && !hasCounts ? 'Sale counts are still coming in. Until then, the highest price comes first.' : SORTS[sort].note;
   // Right after the counts were added there are none to rank by.
   const needsCounts = rows.length === 0 && ['discount', 'rising', 'falling'].includes(sort) &&
     ![...catalog.items.values()].some((item) => item.variants.some((variant) => variant.sold30d != null));
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const page = Math.min(pages, Math.max(1, Number.parseInt(first(params.page), 10) || 1));
+  const { page, pages } = pageOf(rows, params);
   const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
@@ -87,7 +110,7 @@ export default async function SkinsPage({ searchParams }: { searchParams: Promis
       <div className="panel group/board w-full max-w-6xl overflow-clip">
         <div className="space-y-section p-panel">
           <div className="space-y-related">
-            <h1 className="font-pixel text-pixel-1 text-white">Skins</h1>
+            <h1 className="font-pixel text-pixel-1 text-white">CS2 skins</h1>
             <p className="max-w-prose text-base text-pretty text-zinc-300">{note}</p>
           </div>
           <ExploreFilters applied={values} options={OPTIONS} />
@@ -107,7 +130,7 @@ export default async function SkinsPage({ searchParams }: { searchParams: Promis
               {shown.map((row, index) => (
                 <SkinTile
                   key={row.item.key}
-                  href={`/skin/${row.item.primarySkinId}`}
+                  href={skinHref(row.item.name)}
                   name={row.item.name}
                   image={row.item.imageUrl}
                   rarityId={row.item.rarityId}
@@ -126,6 +149,7 @@ export default async function SkinsPage({ searchParams }: { searchParams: Promis
             </nav>
           </div>
         )}
+        <WeaponLinks catalog={catalog} />
       </div>
     </div>
   );

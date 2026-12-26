@@ -2,6 +2,7 @@
 // view costs no database query.
 
 import { parseSkinQuery } from './skin-search';
+import { skinHref, slugOf } from './slug';
 import type { CaseBox, Catalog, Item, Pool, Variant } from './tradeup/catalog';
 import { isOpenableCase } from './tradeup/cases';
 import { RARITY_LADDER } from './tradeup/rules';
@@ -111,11 +112,6 @@ export function priceRange(item: Item): [number, number] | null {
   return prices.length > 0 ? [Math.min(...prices), Math.max(...prices)] : null;
 }
 
-// "The Dust 2 Collection" -> "the-dust-2-collection", for addresses.
-export function slugOf(name: string): string {
-  return name.toLowerCase().replace(/&/g, 'and').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-}
-
 // Copies sold in 30 days across a skin's versions; null when none is known.
 export function monthlySales(item: Item): number | null {
   const known = item.variants.flatMap((variant) => variant.sold30d ?? []);
@@ -153,4 +149,82 @@ export function findCollection(catalog: Catalog, slug: string): Pool | null {
 
 export function findCase(catalog: Catalog, slug: string): CaseBox | null {
   return casesOf(catalog).find((box) => slugOf(box.name) === slug) ?? null;
+}
+
+// ── Skins by address ────────────────────────────────────────────────
+
+const itemsBySlug = new WeakMap<Catalog, Map<string, Item>>();
+
+export function findSkin(catalog: Catalog, slug: string): Item | null {
+  let items = itemsBySlug.get(catalog);
+  if (!items) {
+    items = new Map();
+    for (const item of catalog.items.values()) {
+      const key = slugOf(item.name);
+      if (!items.has(key)) items.set(key, item);
+    }
+    itemsBySlug.set(catalog, items);
+  }
+  return items.get(slug) ?? null;
+}
+
+// The address to list a skin under. Should two names ever shorten to the same
+// one, the second keeps its id, so both can still be reached.
+export function skinPath(catalog: Catalog, item: Item): string {
+  return findSkin(catalog, slugOf(item.name)) === item ? skinHref(item.name) : `/skin/${item.primarySkinId}`;
+}
+
+// ── Weapons ─────────────────────────────────────────────────────────
+
+export interface WeaponPage {
+  // "AK-47", or a whole group such as "Rifles" or "Knives".
+  name: string;
+  slug: string;
+  group: string;
+  // The weapons in it, for a group.
+  weapons: string[] | null;
+}
+
+// "AK-47 skins", "Rifle skins", "Knives", "Karambit skins".
+export function weaponTitle({ name, weapons }: WeaponPage): string {
+  if (!weapons) return `${name} skins`;
+  if (name === 'Knives' || name === 'Gloves') return name;
+  return `${name === 'Heavy' ? 'Heavy weapon' : name.replace(/s$/, '')} skins`;
+}
+
+const weaponPages = new WeakMap<Catalog, WeaponPage[]>();
+
+// Every group followed by its weapons. Knives and gloves come from the catalog,
+// so a new one gets its page without a change here.
+export function weaponPagesOf(catalog: Catalog): WeaponPage[] {
+  const known = weaponPages.get(catalog);
+  if (known) return known;
+
+  const named = (kind: Item['kind']) => [...new Set([...catalog.items.values()].filter((item) => item.kind === kind).map((item) => item.weaponName))].sort();
+  const guns = new Set(named('weapon'));
+  const groups: [string, string[]][] = [
+    ...Object.entries(WEAPON_GROUPS).map(([group, weapons]): [string, string[]] => [group, weapons.filter((weapon) => guns.has(weapon))]),
+    ['Knives', named('knife')],
+    ['Gloves', named('glove')],
+  ];
+  const pages = groups.filter(([, weapons]) => weapons.length > 0).flatMap(([group, weapons]): WeaponPage[] => [
+    { name: group, slug: slugOf(group), group, weapons },
+    ...weapons.map((name) => ({ name, slug: slugOf(name), group, weapons: null })),
+  ]);
+  weaponPages.set(catalog, pages);
+  return pages;
+}
+
+export function findWeaponPage(catalog: Catalog, slug: string): WeaponPage | null {
+  return weaponPagesOf(catalog).find((page) => page.slug === slug) ?? null;
+}
+
+export const weaponHref = (name: string) => `/skins/${slugOf(name)}`;
+
+// The day of the last sale among these skins, which is when their pages last
+// had something new to say.
+export function lastSaleOf(items: Iterable<Item>): string | undefined {
+  let latest = '';
+  for (const { variants } of items) for (const { lastSaleAt } of variants) if (lastSaleAt && lastSaleAt > latest) latest = lastSaleAt;
+  return latest || undefined;
 }

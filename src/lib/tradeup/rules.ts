@@ -61,7 +61,7 @@ export function itemKindOf(skinName: string, weaponName: string): ItemKind {
 export const EXCLUDED_COLLECTION_IDS: readonly string[] = ['collection-set-xpshop-wpn-01'];
 
 export const EXCLUDED_COLLECTION_REASON =
-  'Skins from the Limited Edition Item collection are not eligible for tradeups';
+  'Skins from the Limited Edition Item collection are not eligible for trade ups';
 
 export function isExcludedCollection(collectionId: string): boolean {
   return EXCLUDED_COLLECTION_IDS.includes(collectionId);

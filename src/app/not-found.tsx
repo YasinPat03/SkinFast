@@ -12,7 +12,7 @@ export default function NotFound() {
       actions={
         <>
           <Link href="/" className="primary-action">Search skins</Link>
-          <Link href="/tradeups" className="secondary-action">See best tradeups</Link>
+          <Link href="/tradeups" className="secondary-action">See best trade ups</Link>
         </>
       }
     >

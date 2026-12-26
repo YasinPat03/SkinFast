@@ -2,17 +2,20 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import CaseMethod from '@/components/CaseMethod';
 import SkinImage from '@/components/SkinImage';
-import { casesOf, slugOf } from '@/lib/explore';
+import { casesOf } from '@/lib/explore';
 import { formatChance, formatPrice, formatShare } from '@/lib/format';
+import { pageMetadata } from '@/lib/page-metadata';
+import { slugOf } from '@/lib/slug';
 import { caseValue } from '@/lib/tradeup/cases';
 import { getCatalog } from '@/lib/tradeup/catalog-db';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'CS2 Cases: What Opening One Gets You Back | SkinFast',
+export const metadata: Metadata = pageMetadata({
+  title: 'CS2 Cases Ranked by What You Get Back',
   description: 'Every CS2 case ranked by how much of your money you get back on average, after Steam’s fees and with today’s prices.',
-};
+  path: '/cases',
+});
 
 export default async function CasesPage() {
   const cases = casesOf(await getCatalog())
@@ -25,7 +28,7 @@ export default async function CasesPage() {
     <div className="flex flex-1 flex-col items-center p-page">
       <div className="panel w-full max-w-6xl overflow-clip">
         <div className="space-y-related p-panel">
-          <h1 className="font-pixel text-pixel-1 text-white">Cases</h1>
+          <h1 className="font-pixel text-pixel-1 text-white">CS2 cases</h1>
           <p className="max-w-prose text-base text-pretty text-zinc-300">
             {allLose ? 'Every case loses you money on average. These lose the least first.' : 'Ranked by how much of your money comes back on average.'} The key and Steam’s fees are counted.
           </p>

@@ -37,7 +37,7 @@ export function describeEligibility(catalog: Catalog, skinId: string): TradeupEl
     return {
       eligible: false,
       reason: gold
-        ? 'No Covert skins found in the same case(s) for gold tradeup'
+        ? 'No Covert skins found in the same case(s) for a gold trade up'
         : `No ${inputRarityName} skins found in the same collection(s)`,
     };
   }

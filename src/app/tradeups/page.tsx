@@ -1,32 +1,24 @@
 import Link from 'next/link';
 import { ChevronDown } from '@keyline-icons/react/sharp/icons/chevron-down';
-import { ArrowUpRight } from '@keyline-icons/react/sharp/icons/arrow-up-right';
 import { RewardChest } from 'trazo-stickers';
+import OpenContract, { type ContractRowEntry } from '@/components/ContractDetails';
 import DataStatusNotice from '@/components/DataStatusNotice';
 import LeaderboardFilters, { type LeaderboardFilterValues } from '@/components/LeaderboardFilters';
-import Notice from '@/components/Notice';
+import InputWear from '@/components/InputWear';
 import OutcomeStrip from '@/components/OutcomeStrip';
 import SkinImage from '@/components/SkinImage';
-import { formatChance, formatFloatRange, formatPrice, formatSignedPercent, formatSignedPrice, steamListingUrl } from '@/lib/format';
+import { formatChance, formatPrice, formatSignedPercent, formatSignedPrice } from '@/lib/format';
 import { type DataStatus, getDataStatus } from '@/lib/market/status';
+import { pageMetadata } from '@/lib/page-metadata';
 import { getTradeupLeaderboard } from '@/lib/tradeup';
-import { contractHref } from '@/lib/tradeup/build-url';
 import { contractMakeup } from '@/lib/tradeup/describe';
-import type { LeaderboardInputs, LeaderboardSort, TradeupLeaderboardEntry, TradeupLeaderboardInput } from '@/lib/tradeup/types';
+import type { LeaderboardInputs, LeaderboardSort, TradeupLeaderboardEntry } from '@/lib/tradeup/types';
 
-export const metadata = {
-  title: 'Best Tradeups | SkinFast',
-  description: 'CS2 tradeup contracts that still pay after Steam’s fees, costed from the listings you would really buy.',
-  openGraph: {
-    title: 'Best CS2 Tradeup Contracts | SkinFast',
-    description: 'CS2 tradeup contracts that still pay after Steam’s fees, costed from the listings you would really buy.',
-  },
-  twitter: {
-    card: 'summary',
-    title: 'Best CS2 Tradeup Contracts | SkinFast',
-    description: 'CS2 tradeup contracts that still pay after Steam’s fees, costed from the listings you would really buy.',
-  },
-};
+export const metadata = pageMetadata({
+  title: 'Best CS2 Trade Ups Right Now, After Fees',
+  description: 'CS2 trade up contracts that still make a profit after Steam’s fees, costed from the listings you would really buy.',
+  path: '/tradeups',
+});
 
 const PAGE_SIZE = 40;
 const FULL_SIZE = 100;
@@ -84,10 +76,11 @@ export default async function TradeupsPage({ searchParams }: { searchParams: Pro
       <div className="panel group/board w-full max-w-6xl">
         <div className="space-y-section p-panel">
           <div className="space-y-related">
-            <h1 className="font-pixel text-pixel-1 text-white">Best tradeups</h1>
+            <h1 className="font-pixel text-pixel-1 text-white">Best CS2 trade ups</h1>
             <p className="max-w-3xl text-base text-pretty text-zinc-300">
               Buy ten skins, or five for a knife or gloves, and trade them up. Some contracts use one skin, others mix skins from several collections. Every figure is after Steam’s fees.
             </p>
+            <p className="text-sm"><Link href="/guides/how-trade-ups-work" className="text-action inline-flex min-h-11 items-center">How trade ups work</Link></p>
           </div>
 
           <LeaderboardFilters applied={filters} />
@@ -158,13 +151,22 @@ export default async function TradeupsPage({ searchParams }: { searchParams: Pro
   );
 }
 
+function forRow(entry: TradeupLeaderboardEntry): ContractRowEntry {
+  return {
+    ...entry,
+    outcomes: entry.outcomes.map(({ skin_id, skin_name, image_url, probability, expected_wear, net_cents, sold_30d }) => (
+      { skin_id, skin_name, image_url, probability, expected_wear, net_cents, sold_30d }
+    )),
+  };
+}
+
 function ContractRow({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: number }) {
   const { inputs, total_cost_cents: cost } = entry;
   const evColor = entry.ev_cents >= 0 ? 'text-green-400' : 'text-red-400';
 
   return (
     <li>
-      <details className="tabular-nums">
+      <OpenContract entry={forRow(entry)} summary={
         <summary className="contract-row px-panel py-item hover:bg-white/5 focus-visible:-outline-offset-2">
           <span className="text-sm text-zinc-400 max-lg:hidden"><span className="sr-only">Rank </span>{rank}</span>
 
@@ -216,112 +218,7 @@ function ContractRow({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
           <span className={`text-right text-base max-lg:hidden ${evColor}`}><span className="sr-only">ROI </span>{formatSignedPercent(entry.roi_percent)}</span>
           <ChevronDown className="chevron size-5 justify-self-end text-zinc-400" />
         </summary>
-
-        <ContractDetails entry={entry} />
-      </details>
+      } />
     </li>
-  );
-}
-
-function InputWear({ input, anyFloat }: { input: TradeupLeaderboardInput; anyFloat: boolean }) {
-  return (
-    <>
-      {input.is_souvenir && <span className="text-yellow-300">Souvenir </span>}
-      {input.wear_name}
-      {!anyFloat && <span className="text-amber-200">, <span className="whitespace-nowrap">float {formatFloatRange(input.required_float_range)}</span></span>}
-    </>
-  );
-}
-
-function ContractDetails({ entry }: { entry: TradeupLeaderboardEntry }) {
-  const { inputs, total_cost_cents: cost } = entry;
-  const [input] = inputs;
-  const isMix = inputs.length > 1;
-  const profitable = entry.outcomes.filter((outcome) => outcome.net_cents > cost);
-  const losing = entry.outcomes.filter((outcome) => outcome.net_cents <= cost);
-
-  return (
-    <div className="grid gap-section border-t border-white/10 bg-white/[0.03] p-panel lg:grid-cols-[18rem_minmax(0,1fr)]">
-      <div className="space-y-group">
-        <h2 className="text-base font-medium text-white">What to buy</h2>
-        {isMix && (
-          <ul className="divide-y divide-white/10">
-            {inputs.map((part) => (
-              <li key={part.market_hash_name}>
-                <a href={steamListingUrl(part.market_hash_name)} target="_blank" rel="noreferrer" className="group/buy flex min-h-11 items-center gap-related py-item-y text-sm">
-                  <SkinImage src={part.image_url} width={48} height={36} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-white group-hover/buy:underline">{part.quantity}× {part.skin_name}</span>
-                    <span className="block text-zinc-300"><InputWear input={part} anyFloat={entry.any_float} /></span>
-                    <span className="block text-zinc-400">{part.collection_name}</span>
-                  </span>
-                  <span className="shrink-0 text-right text-white">
-                    {formatPrice(part.total_cents)}
-                    {!part.cost_checked && <span className="block text-zinc-400">estimate</span>}
-                  </span>
-                  <ArrowUpRight className="size-4 shrink-0 text-zinc-400" /><span className="sr-only">(opens Steam in a new tab)</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-        <dl className="space-y-related text-sm [&_dd]:text-right [&_dd]:text-white [&_dt]:text-zinc-400 [&>div]:flex [&>div]:justify-between [&>div]:gap-sibling">
-          {!isMix && <div><dt>Cheapest copy</dt><dd>{formatPrice(input.price_cents)}</dd></div>}
-          <div><dt>All {entry.num_inputs} {isMix ? 'skins' : 'copies'}</dt><dd>{formatPrice(cost)}</dd></div>
-          {!isMix && (
-            <div>
-              <dt>{entry.any_float ? 'Float' : 'Average float'}</dt>
-              <dd>{entry.any_float ? `Any (${formatFloatRange(input.wear_float_range)})` : formatFloatRange(input.required_float_range)}</dd>
-            </div>
-          )}
-          {isMix && <div><dt>Float</dt><dd>{entry.any_float ? 'Any in these wears' : 'Inside the range of each skin'}</dd></div>}
-          <div><dt>You keep on average</dt><dd>{formatPrice(entry.expected_return_cents)}</dd></div>
-          {!isMix && <div><dt>{entry.contract_type === 'gold' ? 'Case' : 'Collection'}</dt><dd>{input.collection_name}</dd></div>}
-        </dl>
-        {!entry.cost_checked && (
-          <p className="text-sm text-zinc-400">{isMix ? 'An estimate assumes every copy costs the lowest price. Expect to pay more.' : 'The total assumes every copy costs the lowest price. Expect to pay more.'}</p>
-        )}
-        <div className="flex flex-wrap gap-related">
-          {!isMix && (
-            <a href={steamListingUrl(input.market_hash_name)} target="_blank" rel="noreferrer" className="primary-action">
-              Buy on Steam <ArrowUpRight className="size-4" /><span className="sr-only">(opens in a new tab)</span>
-            </a>
-          )}
-          <Link href={contractHref(entry)} prefetch={false} className={isMix ? 'primary-action' : 'secondary-action'}>Open in builder</Link>
-          {!isMix && <Link href={`/skin/${input.skin_id}`} prefetch={false} className="secondary-action">All prices</Link>}
-        </div>
-      </div>
-
-      <div className="space-y-section">
-        {entry.slow_chance > 0 && (
-          <Notice><p>There’s a {formatChance(entry.slow_chance)} chance of a skin that sells less than once a week. It could take a while to get your money back.</p></Notice>
-        )}
-        {([
-          ['You come out ahead', profitable, 'bg-green-400'],
-          ['You lose money', losing, 'dither-fill text-zinc-500'],
-        ] as const).map(([title, outcomes, swatch]) => outcomes.length > 0 && (
-          <div key={title}>
-            <h2 className="flex items-center gap-related text-base font-medium text-white">
-              <span aria-hidden className={`h-3 w-3 ${swatch}`} />{title}
-            </h2>
-            <ul className={`mt-related grid gap-x-section ${outcomes.length > 4 ? 'xl:grid-cols-2' : 'max-w-xl'}`}>
-              {outcomes.map((outcome) => (
-                <li key={`${outcome.skin_id}:${outcome.expected_wear}`}>
-                  <Link href={`/skin/${outcome.skin_id}`} prefetch={false} className="flex min-h-11 items-center gap-related py-bound text-sm text-zinc-200 hover:text-white hover:underline">
-                    <SkinImage src={outcome.image_url} width={48} height={36} />
-                    <span className="min-w-0 flex-1">
-                      {outcome.skin_name}
-                      <span className="block text-zinc-400">{outcome.expected_wear}{outcome.sold_30d != null && `, ${outcome.sold_30d.toLocaleString('en-US')} sold a month`}</span>
-                    </span>
-                    <span className="w-14 text-right text-zinc-300">{formatChance(outcome.probability)}</span>
-                    <span className="w-20 text-right text-white">{formatPrice(outcome.net_cents)}<span className="block text-zinc-400">you keep</span></span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }

@@ -37,7 +37,11 @@ Look here before building anything new.
 | Need | Use |
 | --- | --- |
 | Grid of skins | `TileGrid` and `SkinTile` in `src/components/SkinTile.tsx` |
-| Item picture | `SkinImage`. Never `next/image`, whose optimizer is billed per picture |
+| Item picture | `SkinImage`, which asks Steam for the size you give it. Never `next/image`, whose optimizer is billed per picture |
+| Link to a skin or a weapon | `skinHref(name)` in `src/lib/slug.ts`, `weaponHref(name)` in `src/lib/explore.ts`. Never an id |
+| Title, description and link preview | `pageMetadata` in `src/lib/page-metadata.ts` |
+| Row that opens, in a long list | `OpenDetails`, which draws what is inside when it is opened |
+| Guide | `GuidePage`, `GuideSection` and `GuideTable`, listed in `src/lib/guides.ts` |
 | Glow behind one featured item | `DitherGlow`, coloured with `rarityColor()` |
 | Chances of each outcome | `OutcomeStrip` |
 | Float range of a skin | `WearScale` |
@@ -69,11 +73,13 @@ explanation and any filters come first. A hairline separates them from the resul
 
 ```tsx
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 
-export const metadata: Metadata = {
-  title: 'Thing | SkinFast',
+export const metadata: Metadata = pageMetadata({
+  title: 'CS2 Thing',
   description: 'What someone can find out here, in one sentence.',
-};
+  path: '/thing',
+});
 
 export default function ThingPage() {
   return (
@@ -98,6 +104,14 @@ export default function ThingPage() {
 - **Method and small print:** put them in a closed `details` at the bottom of the panel, like "How these figures are worked out" on `src/app/tradeups/page.tsx`.
 - **Dividers:** use hairlines (`border-white/10`, `divide-white/10`), not boxes or shadows.
 - **Navigation:** a new top-level page goes in `LINKS` in `src/components/SiteHeader.tsx` and in `src/app/sitemap.ts`. Check that the header still fits at 1024px.
+
+### Being found
+
+- Every page goes through `pageMetadata`, with a `path` that is its one address. If two addresses show the same thing, both give the same `path`.
+- Titles name what people search for, with "CS2" in them, and stay under about 60 characters including " | SkinFast".
+- Every page is linked from another page. The sitemap alone isn't enough.
+- A page that may not exist calls `notFound()` before anything is sent. A `loading.tsx` next to it would turn its 404 into a 200.
+- Changing an address needs a permanent redirect from the old one.
 
 ### Phones
 
@@ -240,7 +254,7 @@ Design all of these before calling a page finished.
 - Errors say what happened and what to do next. No "Oops", no apology, no error codes on their own.
 - Don't hype. Avoid "best ever", "amazing" and exclamation marks.
 - Use the same word everywhere:
-  - "tradeup", one word, and "contract" for one specific set of inputs
+  - "trade up", two words without a hyphen because that is what people search for, and "contract" for one specific set of inputs. Addresses and code keep `tradeups`
   - "usual price" for the middle of recent sales
   - "you keep" for money after fees, "come out ahead" for making a profit
   - "mix" for a contract made of different skins, "mix from 3 collections" for where they come from
@@ -253,7 +267,7 @@ Design all of these before calling a page finished.
 - One `h1` per page, then `h2`. Use real lists, tables, `dl`, `details`, links and buttons.
 - When column headings are `aria-hidden`, give each figure an `sr-only` label in its row.
 - A box that scrolls needs `tabIndex={0}`, `role="region"` and an `aria-label`.
-- Pictures beside a written name have an empty `alt`.
+- Pictures beside a written name have an empty `alt`. The one exception is the main picture on a page about that item, which names it so image search can find it.
 - Bars and scales are `role="img"` with a full sentence, or hidden when the number is already in text.
 
 ## Speed and cost
@@ -261,7 +275,7 @@ Design all of these before calling a page finished.
 - Render on the server. Add `'use client'` only to the part that needs it.
 - Slow parts go in `Suspense` with a placeholder of the right height, so the main content appears at once.
 - Links in long lists have `prefetch={false}`.
-- Pass `eager` to `SkinImage` for the first row or two only.
+- Pass `eager` to `SkinImage` for the first row or two only, and `main` for the one large picture on an item's page.
 
 ## Before you call it done
 
@@ -281,6 +295,6 @@ Use a local Postgres for all of this, never the production database.
 | Filterable grid | `src/app/skins/page.tsx` and `src/components/ExploreFilters.tsx` |
 | Ranked list with rows that open | `src/app/tradeups/page.tsx` |
 | Ranked list that links to pages | `src/app/cases/page.tsx` |
-| Page about one item | `src/app/skin/[id]/page.tsx` and its `loading.tsx` |
+| Page about one item | `src/app/skin/[slug]/page.tsx` |
 | Interactive tool | `src/components/ContractBuilder.tsx` |
 | Short lists on a summary page | `src/components/MarketToday.tsx` |

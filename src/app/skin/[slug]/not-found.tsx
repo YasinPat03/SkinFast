@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { QuestionMark } from 'trazo-stickers';
 import StateScreen from '@/components/StateScreen';
 
+export const metadata = { title: 'Skin not found | SkinFast' };
+
 export default function SkinNotFound() {
   return (
     <StateScreen
@@ -10,7 +12,7 @@ export default function SkinNotFound() {
       actions={
         <>
           <Link href="/" className="primary-action">Search skins</Link>
-          <Link href="/tradeups" className="secondary-action">See best tradeups</Link>
+          <Link href="/tradeups" className="secondary-action">See best trade ups</Link>
         </>
       }
     >

@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatChance, formatFloatRange, formatPrice, formatSignedPrice, pluralize, steamListingUrl } from '@/lib/format';
 import { SLOW_SALES_PER_MONTH } from '@/lib/market/pace';
 import { WEAR_ORDER, shortWear } from '@/lib/skin-display';
+import { skinHref } from '@/lib/slug';
 import { buildHref } from '@/lib/tradeup/build-url';
 import type {
   FloatMode,
@@ -145,7 +146,7 @@ export default function TradeupResults({
         const data = await res.json();
         next = data.error ? { key, result: null, error: data.error } : { key, result: data, error: null };
       } catch {
-        next = { key, result: null, error: 'The tradeup search didn’t respond.' };
+        next = { key, result: null, error: 'The trade up search didn’t respond.' };
       }
       if (!controller.signal.aborted) setAnswer(next);
     })();
@@ -202,7 +203,7 @@ export default function TradeupResults({
         </div>
       ) : !result ? (
         <div role="status" className="space-y-related border-t border-white/10 pt-group">
-          <span className="sr-only">Finding tradeups…</span>
+          <span className="sr-only">Finding trade ups…</span>
           {/* As tall as rows with two inputs. Results that grow the page would push the footer
               away from someone already at the bottom; results that shrink it do not. */}
           {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-44 w-full lg:h-28" />)}
@@ -481,7 +482,7 @@ function OutcomeRow({ outcome, isStatTrak }: { outcome: TradeupOutcomeEvaluation
     <li className="flex items-center gap-related py-item-y text-sm">
       <SkinImage src={outcome.image_url} width={48} height={36} />
       <div className="min-w-0 flex-1">
-        <Link href={`/skin/${outcome.skin_id}`} prefetch={false} className="text-white hover:underline">{withStatTrak(outcome.skin_name, isStatTrak)}</Link>
+        <Link href={skinHref(outcome.skin_name)} prefetch={false} className="text-white hover:underline">{withStatTrak(outcome.skin_name, isStatTrak)}</Link>
         {outcome.is_target && <span className="tag ml-related bg-green-400/15 text-green-300">Your target</span>}
         <span className="block text-zinc-400">
           {outcome.expected_wear}{outcome.expected_wear === 'Vanilla' ? '' : `, float ${outcome.expected_float.toFixed(4)}`}

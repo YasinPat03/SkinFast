@@ -26,6 +26,11 @@ const TIER_WEIGHTS: Record<string, number> = {
 const RARE_WEIGHT = 2;
 export const RARE_TIER = 'rare';
 
+// Chance of each rarity in a case that has all of them, most likely first.
+const ALL_WEIGHTS: [string, number][] = [...Object.entries(TIER_WEIGHTS), [RARE_TIER, RARE_WEIGHT]];
+const TOTAL_WEIGHT = ALL_WEIGHTS.reduce((sum, [, weight]) => sum + weight, 0);
+export const TIER_CHANCES = new Map(ALL_WEIGHTS.map(([tier, weight]) => [tier, weight / TOTAL_WEIGHT]));
+
 const BAND_CHANCE: Record<string, number> = {
   'Factory New': 0.03,
   'Minimal Wear': 0.24,

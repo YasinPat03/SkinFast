@@ -5,9 +5,12 @@ import DitherGlow from '@/components/DitherGlow';
 import Notice from '@/components/Notice';
 import SkinImage from '@/components/SkinImage';
 import SkinTile, { TileGrid } from '@/components/SkinTile';
+import { BreadcrumbJsonLd } from '@/components/JsonLd';
 import { findCase, tiersOf } from '@/lib/explore';
 import { formatChance, formatPrice, formatShare } from '@/lib/format';
+import { pageMetadata } from '@/lib/page-metadata';
 import { rarityColor, rarityTextColor } from '@/lib/skin-display';
+import { skinHref, slugOf } from '@/lib/slug';
 import type { Item } from '@/lib/tradeup/catalog';
 import { getCatalog } from '@/lib/tradeup/catalog-db';
 import { RARE_TIER, caseValue, dropValues } from '@/lib/tradeup/cases';
@@ -19,9 +22,12 @@ const GOLD = 'rarity_contraband';
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const box = findCase(await getCatalog(), (await params).slug);
   if (!box) return { title: 'Case Not Found | SkinFast' };
-  const title = `${box.name}: Contents, Odds and Value | SkinFast`;
-  const description = `Everything in the ${box.name}, the odds of each skin, and how much of your money you get back on average after Steam’s fees.`;
-  return { title, description, openGraph: { title, description, images: box.imageUrl ? [box.imageUrl] : [] } };
+  return pageMetadata({
+    title: `${box.name}: Contents, Odds and Value`,
+    description: `Everything in the ${box.name}, the odds of each skin, and how much of your money you get back on average after Steam’s fees.`,
+    path: `/cases/${slugOf(box.name)}`,
+    image: box.imageUrl ? { url: box.imageUrl, alt: box.name } : null,
+  });
 }
 
 // "1 in 391"; the odds of one skin are easier to picture that way.
@@ -46,13 +52,14 @@ export default async function CasePage({ params }: Props) {
 
   return (
     <div className="flex flex-1 flex-col items-center gap-section p-page">
+      <BreadcrumbJsonLd trail={[{ name: 'Cases', path: '/cases' }, { name: box.name, path: `/cases/${slugOf(box.name)}` }]} />
       <div className="panel w-full max-w-6xl overflow-clip">
         {/* Laid out like a skin page: what it is on the left, what it's worth on the right. */}
         <div className="grid lg:grid-cols-2">
           <div className="space-y-group p-panel">
             <div className="relative -m-panel mb-0 grid place-items-center overflow-hidden p-panel">
               <DitherGlow color={rarityColor(GOLD)} strength={0.6} className="opacity-45" />
-              <SkinImage src={box.imageUrl} width={320} height={240} eager className="relative h-auto w-full max-w-64 sm:max-w-xs" />
+              <SkinImage src={box.imageUrl} alt={box.name} width={320} height={240} main className="relative h-auto w-full max-w-64 sm:max-w-xs" />
             </div>
             <h1 className="font-pixel text-pixel-1 text-balance text-white sm:text-pixel-2">{box.name}</h1>
             {lost == null ? (
@@ -113,7 +120,7 @@ export default async function CasePage({ params }: Props) {
               {tier.items.map((item) => {
                 const drop = values.get(item);
                 return (
-                  <SkinTile key={item.key} href={`/skin/${item.primarySkinId}`} name={item.name} image={item.imageUrl} rarityId={tier.color}>
+                  <SkinTile key={item.key} href={skinHref(item.name)} name={item.name} image={item.imageUrl} rarityId={tier.color}>
                     <span className="block text-base font-medium text-white">{drop ? `${formatPrice(Math.round(drop.averageCents))} on average` : 'No sales yet'}</span>
                     {drop && <span className="block text-zinc-400">{oneIn(tierValue.get(tier.key)!.chance / tier.items.length)}</span>}
                   </SkinTile>

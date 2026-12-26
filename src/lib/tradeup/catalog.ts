@@ -352,7 +352,7 @@ export interface ContractShape {
 export function shapeForTarget(item: Item, statTrak: boolean): ContractShape | { error: string } {
   if (item.kind !== 'weapon') {
     if (!goldOutcomeAllowed(item.kind, statTrak)) {
-      return { error: 'StatTrak Covert tradeups can only produce knives' };
+      return { error: 'StatTrak Covert trade ups can only produce knives' };
     }
     return {
       kind: 'gold',
@@ -368,8 +368,8 @@ export function shapeForTarget(item: Item, statTrak: boolean): ContractShape | {
     return {
       error:
         item.rarityId === 'rarity_common_weapon'
-          ? 'Consumer Grade skins cannot be obtained via tradeup'
-          : `${item.rarityName} skins cannot be obtained via tradeup`,
+          ? 'Consumer Grade skins cannot be obtained via trade up'
+          : `${item.rarityName} skins cannot be obtained via trade up`,
     };
   }
   return {

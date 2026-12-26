@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SwitchField } from '@/components/ui/switch';
 import { formatChance, formatFloatRange, formatPrice, formatSignedPercent, formatSignedPrice, pluralize, steamListingUrl } from '@/lib/format';
 import { WEAR_ORDER, rarityTextColor, shortWear } from '@/lib/skin-display';
+import { skinHref } from '@/lib/slug';
 import { type Build, type BuildLine, buildHref, encodeBuild } from '@/lib/tradeup/build-url';
 import type { BuildEvaluation, BuildInput, BuildOption, BuildOutcome } from '@/lib/tradeup/types';
 
@@ -113,7 +114,7 @@ export default function ContractBuilder({ initialBuild, initialEvaluation }: {
           <Notice role="status">{evaluation.problems.map((problem) => <p key={problem}>{problem}</p>)}</Notice>
         )}
         {build.lines.length === 0 ? (
-          <p className="text-base text-zinc-300">Nothing yet. Pick a skin below, or <Link href="/tradeups" className="text-action">start from one of the best tradeups</Link>.</p>
+          <p className="text-base text-zinc-300">Nothing yet. Pick a skin below, or <Link href="/tradeups" className="text-action">start from one of the best trade ups</Link>.</p>
         ) : (
           <ul className="divide-y divide-white/10 border-t border-white/10">
             {build.lines.map((line, index) => (
@@ -210,7 +211,7 @@ function Line({ line, input, statTrak, room, onChange }: {
       <div className="flex items-center gap-sibling">
         <SkinImage src={input.image_url} width={64} height={48} />
         <div className="min-w-0 flex-1">
-          <Link href={`/skin/${input.skin_id}`} prefetch={false} className="text-base font-medium text-white hover:underline">{statTrak ? 'StatTrak™ ' : ''}{name}</Link>
+          <Link href={skinHref(input.skin_name)} prefetch={false} className="text-base font-medium text-white hover:underline">{statTrak ? 'StatTrak™ ' : ''}{name}</Link>
           <span className="block text-zinc-300">{input.is_souvenir ? 'Souvenir ' : ''}{input.wear_name}</span>
           <span className="block text-zinc-400">{input.collection_name}</span>
         </div>
@@ -455,7 +456,7 @@ function Outcome({ outcome, cost, statTrak }: { outcome: BuildOutcome; cost: num
       {cost != null && <span aria-hidden className={`h-3 w-3 shrink-0 ${isAhead ? 'bg-green-400' : 'dither-fill text-zinc-500'}`} />}
       <SkinImage src={outcome.image_url} width={48} height={36} />
       <div className="min-w-0 flex-1">
-        <Link href={`/skin/${outcome.skin_id}`} prefetch={false} className="text-white hover:underline">{statTrak ? 'StatTrak™ ' : ''}{outcome.skin_name}</Link>
+        <Link href={skinHref(outcome.skin_name)} prefetch={false} className="text-white hover:underline">{statTrak ? 'StatTrak™ ' : ''}{outcome.skin_name}</Link>
         <span className="block text-zinc-400">
           {outcome.wear}
           {outcome.float_range && <>, <span className="whitespace-nowrap">float {outcome.float_range[0] === outcome.float_range[1] ? outcome.float_range[0].toFixed(4) : formatFloatRange(outcome.float_range)}</span></>}

@@ -1,5 +1,6 @@
 import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
+import { skinPath } from '@/lib/explore';
 import { type SkinRefreshResult, refreshSkin } from '@/lib/market/skin-refresh';
 import {
   applyAdaptiveSteamInterval,
@@ -7,6 +8,7 @@ import {
   noteRateLimited,
   steamCoolingDown,
 } from '@/lib/market/steam-guard';
+import { getCatalog } from '@/lib/tradeup/catalog-db';
 
 // One listing-group download (plus optional single search fallback).
 export const maxDuration = 90;
@@ -102,9 +104,12 @@ export async function POST(request: NextRequest) {
   if (result.status === 'not_found') return NextResponse.json({ error: 'Skin not found' }, { status: 404 });
   if (result.updated.length > 0 || result.missing.length > 0 || result.last_sold_updated.length > 0) {
     try {
-      revalidatePath(`/skin/${skinId}`);
+      // Phases share prices, so each phase's page is out of date too.
+      const catalog = await getCatalog();
+      const item = catalog.itemBySkinId.get(skinId);
+      if (item) for (const path of [skinPath(catalog, item), ...item.skinIds.map((id) => `/skin/${id}`)]) revalidatePath(path);
     } catch {
-      // Ignore outside Next.js request context.
+      // Outside Next.js, or the catalog can't be read: the pages renew themselves.
     }
   }
   return NextResponse.json(result);

@@ -12,8 +12,9 @@ const LINKS = [
   { href: '/skins', label: 'Skins' },
   { href: '/cases', label: 'Cases' },
   { href: '/collections', label: 'Collections' },
-  { href: '/tradeups', label: 'Tradeups' },
+  { href: '/tradeups', label: 'Trade ups' },
   { href: '/tradeups/build', label: 'Builder' },
+  { href: '/guides', label: 'Guides' },
 ];
 
 export default function SiteHeader() {

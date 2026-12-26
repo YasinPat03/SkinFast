@@ -8,6 +8,7 @@ import { Search } from '@keyline-icons/react/sharp/icons/search';
 import { X } from '@keyline-icons/react/sharp/icons/x';
 import SkinImage from '@/components/SkinImage';
 import { rarityTextColor } from '@/lib/skin-display';
+import { skinHref } from '@/lib/slug';
 
 interface SearchResult {
   id: string;
@@ -15,7 +16,11 @@ interface SearchResult {
   rarity_id: string;
   rarity_name: string;
   image_url: string | null;
+  // Whether this is the page under the skin's name, or one phase of it.
+  is_main?: boolean;
 }
+
+const hrefOf = ({ id, name, is_main }: SearchResult) => (is_main ? skinHref(name) : `/skin/${id}`);
 
 interface SearchResponse {
   query: string;
@@ -36,10 +41,10 @@ function readRecent(): SearchResult[] {
   }
 }
 
-function saveRecent({ id, name, rarity_id, rarity_name, image_url }: SearchResult) {
+function saveRecent({ id, name, rarity_id, rarity_name, image_url, is_main }: SearchResult) {
   try {
     const others = readRecent().filter((skin) => skin.id !== id);
-    localStorage.setItem(RECENT_KEY, JSON.stringify([{ id, name, rarity_id, rarity_name, image_url }, ...others].slice(0, RECENT_LIMIT)));
+    localStorage.setItem(RECENT_KEY, JSON.stringify([{ id, name, rarity_id, rarity_name, image_url, is_main }, ...others].slice(0, RECENT_LIMIT)));
   } catch {
     // Storage can be blocked; search works without it.
   }
@@ -111,7 +116,7 @@ export default function SearchBar({ variant }: { variant: 'hero' | 'header' }) {
         setQuery('');
         setResponse(null);
         setIsOpen(false);
-        router.push(`/skin/${next.skins[0].id}`);
+        router.push(hrefOf(next.skins[0]));
         return;
       }
       setResponse(next);
@@ -172,11 +177,11 @@ export default function SearchBar({ variant }: { variant: 'hero' | 'header' }) {
       if (!skin) return;
       event.preventDefault();
       if (event.metaKey || event.ctrlKey) {
-        window.open(`/skin/${skin.id}`, '_blank', 'noopener');
+        window.open(hrefOf(skin), '_blank', 'noopener');
         return;
       }
       handleVisit(skin);
-      router.push(`/skin/${skin.id}`);
+      router.push(hrefOf(skin));
     } else if (event.key === 'Escape') {
       if (isOpen && (showList || showMessage)) setIsOpen(false);
       else changeQuery('');
@@ -269,7 +274,7 @@ export default function SearchBar({ variant }: { variant: 'hero' | 'header' }) {
               aria-selected={index === active}
               tabIndex={-1}
               prefetch={false}
-              href={`/skin/${skin.id}`}
+              href={hrefOf(skin)}
               onPointerMove={() => setActive(index)}
               onClick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey) handleVisit(skin); }}
               className="flex items-center gap-sibling rounded-lg px-item py-item-y text-sm aria-selected:bg-violet-300/15"

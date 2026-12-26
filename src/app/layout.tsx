@@ -1,30 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { GeistPixelSquare } from "geist/font/pixel";
+import { GeistPixelSquare } from "geist/font/pixel/square";
 import { GeistSans } from "geist/font/sans";
 import { Analytics } from "@vercel/analytics/next";
 import LiquidChrome from "@/components/liquid-chrome";
 import SiteHeader from "@/components/SiteHeader";
+import { SITE_NAME, SITE_URL } from "@/lib/page-metadata";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://skinfast.app'),
-  title: "SkinFast — CS2 Skin Prices & Tradeup Calculator",
-  description: "Search CS2 skin prices and find the best tradeup contracts",
-  alternates: {
-    canonical: './',
-  },
-  openGraph: {
-    siteName: 'SkinFast',
-    type: 'website',
-    locale: 'en_US',
-    title: 'SkinFast — CS2 Skin Prices & Tradeup Calculator',
-    description: 'Search CS2 skin prices and find the best tradeup contracts',
-  },
-  twitter: {
-    card: 'summary',
-    title: 'SkinFast — CS2 Skin Prices & Tradeup Calculator',
-    description: 'Search CS2 skin prices and find the best tradeup contracts',
-  },
+  metadataBase: new URL(SITE_URL),
+  title: SITE_NAME,
   icons: {
     icon: [
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
@@ -50,6 +35,8 @@ export default function RootLayout({
       className={`${GeistSans.variable} ${GeistPixelSquare.variable} h-full antialiased dark`}
     >
       <body className="flex min-h-dvh flex-col bg-zinc-950 pt-(--header-height) text-zinc-100 [--header-height:4rem]">
+        {/* Nearly every picture comes from here. */}
+        <link rel="preconnect" href="https://community.akamai.steamstatic.com" />
         <a href="#main" className="primary-action fixed top-2 left-2 z-60 not-focus:sr-only">Skip to content</a>
         <div aria-hidden className="fixed inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_left,#45245c,transparent_65%)]">
           <LiquidChrome

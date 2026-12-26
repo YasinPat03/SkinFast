@@ -1,21 +1,26 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import Link from 'next/link';
-import { ChevronDown } from '@keyline-icons/react/sharp/icons/chevron-down';
 import { isListingStale } from '@/lib/market/freshness';
 import { type DataStatus, getDataStatus } from '@/lib/market/status';
 import { type NamedEntity, type SkinVariantQuote, loadSkinDetail } from '@/lib/skins';
+import { getCatalog } from '@/lib/tradeup/catalog-db';
+import { packPools } from '@/lib/tradeup/pools';
 import { type UnboxOdds, getTradeupEligibility, getUnboxOdds } from '@/lib/tradeup';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import DataStatusNotice from '@/components/DataStatusNotice';
 import DitherGlow from '@/components/DitherGlow';
+import JsonLd, { BreadcrumbJsonLd } from '@/components/JsonLd';
 import PriceRefreshButton from '@/components/PriceRefreshButton';
 import PriceHistory, { type HistoryVariant } from '@/components/PriceHistory';
 import SkinImage from '@/components/SkinImage';
+import TradeupPools from '@/components/TradeupPools';
 import TradeupResults from '@/components/TradeupResults';
 import WearScale from '@/components/WearScale';
 import { formatPrice, pluralize, steamListingUrl } from '@/lib/format';
-import { slugOf } from '@/lib/explore';
+import { findSkin, findWeaponPage, skinPath, weaponHref, weaponTitle } from '@/lib/explore';
+import { pageMetadata } from '@/lib/page-metadata';
+import { slugOf } from '@/lib/slug';
 import { WEAR_ORDER, rarityColor, rarityTextColor, splitSkinName } from '@/lib/skin-display';
 
 // Cache rendered skin pages at the edge for 5 minutes (on-demand ISR, no
@@ -27,8 +32,6 @@ export const dynamicParams = true;
 export function generateStaticParams() {
   return [];
 }
-
-const getCachedSkinDetail = cache((id: string) => loadSkinDetail(id));
 
 // "Apr 23", or "Apr 23, 2025" when the sale was in an earlier year.
 function formatSaleDate(iso: string | null): string | null {
@@ -56,42 +59,52 @@ function timeAgo(date: Date | string | null): string {
   return `${pluralize(days, 'day')} ago`;
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const { id } = await params;
-  const detail = await getCachedSkinDetail(id);
-  const skin = detail?.skin;
-  if (!skin) {
-    return { title: 'Skin Not Found | SkinFast' };
-  }
+// A skin lives at an address made from its name. Finish phases (Doppler etc.) share
+// that name and its prices, so each phase keeps a page under its id, with its own
+// picture, and points search engines to the main one.
+const findPage = cache(async (slug: string) => {
+  const catalog = await getCatalog();
+  const named = findSkin(catalog, slug);
+  const item = named ?? catalog.itemBySkinId.get(slug);
+  if (!item) return null;
+  const id = named ? item.primarySkinId : slug;
+  const path = skinPath(catalog, item);
+  const detail = await loadSkinDetail(id);
+  return detail && { id, path, detail, weapon: findWeaponPage(catalog, slugOf(item.weaponName)), moved: id === item.primarySkinId && path !== `/skin/${slug}` };
+});
 
-  const variantKinds = [skin.has_stattrak && 'StatTrak', skin.has_souvenir && 'Souvenir'].filter(Boolean);
-  const variantLabel = variantKinds.length > 0 ? `, ${variantKinds.join(' & ')} variants` : '';
-  const title = `${skin.name} Prices — SkinFast`;
-  const description = `Live Steam Community Market prices for ${skin.name} (${skin.rarity_name}). Compare all wears${variantLabel}, float ranges, and tradeup contract info.`;
+// "★" marks knives and gloves in the game, but nobody types it.
+const plainName = (name: string) => name.replace(/^★ /, '');
 
-  return {
-    title,
-    description,
-    openGraph: {
-      title,
-      description,
-      images: skin.image_url ? [{ url: skin.image_url, alt: skin.name }] : [],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: skin.image_url ? [skin.image_url] : [],
-    },
-  };
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const page = await findPage((await params).slug);
+  if (!page) return { title: 'Skin Not Found | SkinFast' };
+
+  const { skin, variants } = page.detail;
+  const name = plainName(skin.name);
+  const lowest = cheapestListing(variants);
+  const kinds = ['every wear', skin.has_stattrak && 'StatTrak', skin.has_souvenir && 'Souvenir'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' and ');
+  return pageMetadata({
+    title: `${name} Prices`,
+    description: `${lowest ? `From ${formatPrice(lowest.lowest_price_cents)} on Steam. ` : ''}${name} prices in ${kinds}, plus its price history, float range and the trade ups that can give it.`,
+    path: page.path,
+    image: skin.image_url ? { url: skin.image_url, alt: name } : null,
+  });
 }
 
-export default async function SkinDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+function cheapestListing(variants: SkinVariantQuote[]): SkinVariantQuote | undefined {
+  return variants
+    .filter((variant) => variant.lowest_price_cents != null)
+    .sort((a, b) => a.lowest_price_cents! - b.lowest_price_cents!)[0];
+}
 
-  const detail = await getCachedSkinDetail(id);
-  if (!detail) notFound();
-  const { skin, variants, collections, crates } = detail;
+export default async function SkinDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+  const page = await findPage((await params).slug);
+  if (!page) notFound();
+  // Addresses used to be ids; links to those still arrive in the right place.
+  if (page.moved) permanentRedirect(page.path);
+  const { id, path, weapon: weaponPage } = page;
+  const { skin, variants, collections, crates } = page.detail;
 
   // Group variants by type: normal, stattrak, souvenir
   const variantTypes = {
@@ -139,7 +152,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
       .map((v) => v.wear_name)
   )];
 
-  // Wears that currently have an active listing, so the tradeup finder can warn when the
+  // Wears that currently have an active listing, so the trade up finder can warn when the
   // requested target wear has no live listed price.
   const listedWears = {
     normal: variants
@@ -159,47 +172,44 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
     sold30d: variant.sold_30d,
   }));
 
-  const lowestPriceVariant = variants
-    .filter(v => v.lowest_price_cents != null)
-    .sort((a, b) => a.lowest_price_cents! - b.lowest_price_cents!)[0];
-
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: skin.name,
-    description: `${skin.name} — ${skin.rarity_name} CS2 skin. Float range ${skin.min_float.toFixed(2)}–${skin.max_float.toFixed(2)}.`,
-    image: skin.image_url ?? undefined,
-    brand: {
-      '@type': 'Brand',
-      name: skin.weapon_name,
-    },
-    ...(lowestPriceVariant && {
-      offers: {
-        '@type': 'Offer',
-        price: (lowestPriceVariant.lowest_price_cents! / 100).toFixed(2),
-        priceCurrency: 'USD',
-        availability: 'https://schema.org/InStock',
-        seller: {
-          '@type': 'Organization',
-          name: 'Steam Community Market',
-        },
-      },
-    }),
-  };
+  const lowest = cheapestListing(variants);
 
   return (
     <div className="flex flex-1 flex-col items-center gap-section p-page">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      <BreadcrumbJsonLd
+        trail={[
+          { name: 'Skins', path: '/skins' },
+          ...(weaponPage ? [{ name: weaponPage.name, path: weaponHref(weaponPage.name) }] : []),
+          { name: plainName(skin.name), path },
+        ]}
       />
+      {/* Search engines reject a product without an offer. */}
+      {lowest && (
+        <JsonLd
+          data={{
+            '@type': 'Product',
+            name: plainName(skin.name),
+            description: `${skin.rarity_name} CS2 skin. Float range ${skin.min_float.toFixed(2)}–${skin.max_float.toFixed(2)}.`,
+            image: skin.image_url ?? undefined,
+            category: 'Counter-Strike 2 skin',
+            offers: {
+              '@type': 'Offer',
+              price: (lowest.lowest_price_cents! / 100).toFixed(2),
+              priceCurrency: 'USD',
+              availability: 'https://schema.org/InStock',
+              url: steamListingUrl(lowest.market_hash_name),
+              seller: { '@type': 'Organization', name: 'Steam Community Market' },
+            },
+          }}
+        />
+      )}
 
       <div className="panel grid w-full max-w-6xl overflow-hidden lg:grid-cols-2">
         <div className="space-y-group p-panel">
           {skin.image_url && (
             <div className="relative -m-panel mb-0 grid place-items-center overflow-hidden p-panel">
               <DitherGlow color={rarityColor(skin.rarity_id)} strength={0.6} className="opacity-45" />
-              <SkinImage src={skin.image_url} width={400} height={300} eager className="relative h-auto w-full max-w-64 sm:max-w-sm" />
+              <SkinImage src={skin.image_url} alt={`${plainName(skin.name)}, a CS2 skin`} width={400} height={300} main className="relative h-auto w-full max-w-64 sm:max-w-sm" />
             </div>
           )}
           <h1 className="text-white">
@@ -207,6 +217,11 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
             <span className="block font-pixel text-pixel-1 text-balance sm:text-pixel-2">{finish}</span>
           </h1>
           <p className="text-base font-medium" style={{ color: rarityTextColor(skin.rarity_id) }}>{skin.rarity_name}</p>
+          {weaponPage && (
+            <p className="text-sm">
+              <Link href={weaponHref(weaponPage.name)} prefetch={false} className="text-action inline-flex min-h-11 items-center">All {weaponTitle(weaponPage)}</Link>
+            </p>
+          )}
 
           {!visibleWears.includes('Vanilla') && (
             <div className="space-y-related">
@@ -269,7 +284,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
 
       <section className="panel w-full max-w-6xl space-y-group p-panel">
         <div className="space-y-related">
-          <h2 className="font-pixel text-pixel-1 text-white">Tradeups for this skin</h2>
+          <h2 className="font-pixel text-pixel-1 text-white">Trade ups for this skin</h2>
           <p className="max-w-prose text-base text-pretty text-zinc-300">
             {tradeup.eligible
               ? `Trade up ${tradeup.num_inputs_required} ${tradeup.input_rarity_name} skins for a chance at it.`
@@ -286,7 +301,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ id:
               listedWears={listedWears}
               notice={<DataStatusNotice status={dataStatus} />}
             />
-            <InputPools skinId={id} collections={tradeup.collections ?? []} />
+            <TradeupPools {...packPools(id, tradeup.collections ?? [])} />
           </>
         )}
       </section>
@@ -366,68 +381,5 @@ function PriceCell({ variant }: { variant: SkinVariantQuote | undefined }) {
         )}
       </span>
     </>
-  );
-}
-
-// Which skins can go in and what can come out, for each source of this skin.
-function InputPools({ skinId, collections }: {
-  skinId: string;
-  collections: NonNullable<Awaited<ReturnType<typeof getTradeupEligibility>>['collections']>;
-}) {
-  if (collections.length === 0) return null;
-  return (
-    <div className="divide-y divide-white/10 border-t border-white/10">
-      {collections.map((collection) => (
-        <details key={collection.id} className="text-sm">
-          <summary className="flex min-h-11 flex-wrap items-center gap-x-related py-item text-zinc-300 hover:text-white">
-            <ChevronDown className="chevron size-4 text-zinc-400" />
-            <span className="font-medium text-zinc-100">{collection.name}</span>
-            <span>{pluralize(collection.input_skins.length, 'input')}, {pluralize(collection.output_skins.length, 'possible result')}</span>
-          </summary>
-          <div className="grid gap-section pb-panel lg:grid-cols-2">
-            <div>
-              <h3 className="font-medium text-white">Goes in</h3>
-              <ul className="mt-related grid gap-x-group sm:grid-cols-2">
-                {collection.input_skins.map((input) => (
-                  <PoolItem key={input.id} id={input.id} name={input.name} image={input.image_url} />
-                ))}
-              </ul>
-              {collection.input_skins.length === 0 && <p className="mt-related text-zinc-400">No inputs are listed right now.</p>}
-              {collection.unlisted_input_count > 0 && (
-                <p className="mt-related text-zinc-400">{pluralize(collection.unlisted_input_count, 'more input')} with no listing left out.</p>
-              )}
-            </div>
-            <div>
-              <h3 className="font-medium text-white">Can come out</h3>
-              <ul className="mt-related grid gap-x-group sm:grid-cols-2">
-                {collection.output_skins.map((output) => (
-                  <PoolItem
-                    key={output.id}
-                    id={output.id}
-                    name={output.alias_ids.length > 1 ? `${output.name} (any phase)` : output.name}
-                    image={output.image_url}
-                    note={output.id === skinId || output.alias_ids.includes(skinId) ? 'This skin' : output.has_active_listing ? undefined : 'None listed'}
-                  />
-                ))}
-              </ul>
-            </div>
-          </div>
-        </details>
-      ))}
-    </div>
-  );
-}
-
-function PoolItem({ id, name, image, note }: { id: string; name: string; image: string | null; note?: string }) {
-  return (
-    <li>
-      <Link href={`/skin/${id}`} prefetch={false} className="flex min-h-11 items-center gap-related py-bound text-zinc-200 hover:text-white hover:underline">
-        <SkinImage src={image} width={48} height={36} />
-        <span className="min-w-0">
-          {name}
-          {note && <span className="block text-zinc-400">{note}</span>}
-        </span>
-      </Link>
-    </li>
   );
 }

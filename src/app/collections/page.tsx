@@ -2,18 +2,21 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import SkinImage from '@/components/SkinImage';
 import { TileGrid } from '@/components/SkinTile';
-import { collectionsOf, monthlySales, slugOf, tiersOf } from '@/lib/explore';
+import { collectionsOf, monthlySales, tiersOf } from '@/lib/explore';
 import { pluralize } from '@/lib/format';
+import { pageMetadata } from '@/lib/page-metadata';
 import { rarityColor } from '@/lib/skin-display';
+import { slugOf } from '@/lib/slug';
 import type { Pool } from '@/lib/tradeup/catalog';
 import { getCatalog } from '@/lib/tradeup/catalog-db';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'CS2 Skin Collections | SkinFast',
-  description: 'Every CS2 collection with skins in it: live prices, what a full set costs, and the best tradeups from each one.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'All CS2 Skin Collections and Prices',
+  description: 'Every CS2 collection with skins in it: live prices, what a full set costs, and the best trade ups from each one.',
+  path: '/collections',
+});
 
 const shortName = (pool: Pool) => pool.name.replace(/^The | Collection$/g, '');
 const skinsIn = (pool: Pool) => [...pool.tiers.values()].flat();
@@ -27,9 +30,9 @@ export default async function CollectionsPage() {
     <div className="flex flex-1 flex-col items-center p-page">
       <div className="panel w-full max-w-6xl overflow-clip">
         <div className="space-y-related border-b border-white/10 p-panel">
-          <h1 className="font-pixel text-pixel-1 text-white">Collections</h1>
+          <h1 className="font-pixel text-pixel-1 text-white">CS2 collections</h1>
           <p className="max-w-prose text-base text-pretty text-zinc-300">
-            A tradeup gives you a skin from the same collections you put in. Open one to see its skins and the best contracts from it.
+            A trade up gives you a skin from the same collections you put in. Open one to see its skins and the best contracts from it.
           </p>
         </div>
         <TileGrid>

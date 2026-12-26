@@ -8,9 +8,11 @@ export function TileGrid({ children }: { children: ReactNode }) {
 }
 
 // A skin in a grid: picture, name, and whatever figures the page is about.
-export default function SkinTile({ href, name, image, rarityId, eager = false, children }: {
+export default function SkinTile({ href, name, label, image, rarityId, eager = false, children }: {
   href: string;
   name: string;
+  // The small line above the name, when it isn't the weapon.
+  label?: string;
   image: string | null;
   rarityId: string;
   eager?: boolean;
@@ -21,7 +23,7 @@ export default function SkinTile({ href, name, image, rarityId, eager = false, c
     <li>
       <Link href={href} prefetch={false} className="group/tile flex h-full flex-col gap-related p-card tabular-nums hover:bg-white/5 focus-visible:-outline-offset-2">
         <SkinImage src={image} width={192} height={144} eager={eager} className="mx-auto h-auto w-full max-w-48" />
-        <span className="block text-sm text-zinc-400">{weapon ?? 'Knife'}</span>
+        <span className="block text-sm text-zinc-400">{label ?? weapon ?? 'Knife'}</span>
         <span className="flex items-baseline gap-related text-base font-medium text-white">
           <span aria-hidden className="size-2 shrink-0" style={{ background: rarityColor(rarityId) }} />
           <span className="min-w-0 group-hover/tile:underline">{finish}</span>

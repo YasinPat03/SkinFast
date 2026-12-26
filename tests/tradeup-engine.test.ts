@@ -356,7 +356,7 @@ test('finder: StatTrak Covert contracts only produce knives', () => {
   assert.ok(result.tradeups.every((combo) => combo.inputs.every((input) => input.skin_name === 'AWP | Red')));
 
   assert.deepEqual(findBestTradeups(catalog, 'g-alpha', 'Field-Tested', true), {
-    error: 'StatTrak Covert tradeups can only produce knives',
+    error: 'StatTrak Covert trade ups can only produce knives',
   });
 
   const gloves = found(findBestTradeups(catalog, 'g-gamma', 'Field-Tested', false));
@@ -367,7 +367,7 @@ test('finder: StatTrak Covert contracts only produce knives', () => {
 test('finder: skins that cannot come out of a contract say why', () => {
   const catalog = fixtureCatalog();
   assert.deepEqual(findBestTradeups(catalog, 'a-con', 'Field-Tested', false), {
-    error: 'Consumer Grade skins cannot be obtained via tradeup',
+    error: 'Consumer Grade skins cannot be obtained via trade up',
   });
   assert.deepEqual(findBestTradeups(catalog, 'nope', 'Field-Tested', false), { error: 'Target skin not found' });
   assert.deepEqual(findBestTradeups(catalog, 'a-out2', 'Factory New', false), {
@@ -466,7 +466,7 @@ test('eligibility lists listed inputs only and counts the hidden ones', () => {
 
   assert.deepEqual(describeEligibility(catalog, 'a-con'), {
     eligible: false,
-    reason: 'Consumer Grade skins cannot be obtained via tradeup',
+    reason: 'Consumer Grade skins cannot be obtained via trade up',
   });
 });
 

@@ -4,6 +4,7 @@ import SkinImage from '@/components/SkinImage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type ExploreRow, type ExploreSort, discountOf, exploreSkins } from '@/lib/explore';
 import { formatPrice, formatSignedPercent, formatSignedPrice } from '@/lib/format';
+import { skinHref } from '@/lib/slug';
 import { getTradeupLeaderboard } from '@/lib/tradeup';
 import { contractHref } from '@/lib/tradeup/build-url';
 import type { Catalog } from '@/lib/tradeup/catalog';
@@ -41,19 +42,19 @@ export default async function MarketToday() {
 
   return (
     <div className="panel grid w-full max-w-6xl divide-white/10 text-left max-lg:divide-y lg:auto-cols-fr lg:grid-flow-col lg:divide-x">
-      <Column title={checked.length > 0 ? 'Tradeups that pay' : 'Best tradeups'} more="/tradeups" moreLabel="All tradeups" isEmpty={contracts.length === 0}>
+      <Column title={checked.length > 0 ? 'Trade ups that pay' : 'Best trade ups'} more="/tradeups" moreLabel="All trade ups" isEmpty={contracts.length === 0}>
         {contracts.map((entry) => (
           <Row key={entry.id} href={contractHref(entry)} image={entry.inputs[0].image_url} name={shortName(entry)} detail={`${contractMakeup(entry)}, ${entry.cost_checked ? '' : 'about '}${formatPrice(entry.total_cost_cents)}`} figure={formatSignedPrice(entry.ev_cents)} note="on average" />
         ))}
       </Column>
       <Column title="Below usual price" more="/skins?sort=discount" moreLabel="All below usual" isEmpty={cheap.length === 0}>
         {cheap.map(({ item, variant }) => (
-          <Row key={item.key} href={`/skin/${item.primarySkinId}`} image={item.imageUrl} name={item.name} detail={`${variant.wear}, usually ${formatPrice(variant.saleCents)}`} figure={`${Math.round((discountOf(variant) ?? 0) * 100)}% below`} note={formatPrice(variant.listingCents)} />
+          <Row key={item.key} href={skinHref(item.name)} image={item.imageUrl} name={item.name} detail={`${variant.wear}, usually ${formatPrice(variant.saleCents)}`} figure={`${Math.round((discountOf(variant) ?? 0) * 100)}% below`} note={formatPrice(variant.listingCents)} />
         ))}
       </Column>
       <Column title="Rising this month" more="/skins?sort=rising" moreLabel="All rising" isEmpty={rising.length === 0}>
         {rising.map(({ item, variant }) => (
-          <Row key={item.key} href={`/skin/${item.primarySkinId}`} image={item.imageUrl} name={item.name} detail={variant.wear} figure={formatSignedPercent(variant.change30d ?? 0)} note={formatPrice(variant.saleCents)} />
+          <Row key={item.key} href={skinHref(item.name)} image={item.imageUrl} name={item.name} detail={variant.wear} figure={formatSignedPercent(variant.change30d ?? 0)} note={formatPrice(variant.saleCents)} />
         ))}
       </Column>
     </div>
