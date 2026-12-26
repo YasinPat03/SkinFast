@@ -101,6 +101,7 @@ export default function ThingPage() {
 
 - **Several independent parts:** give each its own panel, with `gap-section` on the outer element.
 - **A page about one item:** use two columns from `lg`. What it is goes on the left (glow, picture, name). What it's worth goes on the right, behind a `lg:border-l` that becomes `max-lg:border-t`. Copy `src/app/cases/[slug]/page.tsx`.
+- **The home page:** from `lg`, the search and the three lists fit in the window without scrolling. Shorter windows show fewer rows (`lg-medium` and `lg-short` in `globals.css`), so keep each row to two lines.
 - **Method and small print:** put them in a closed `details` at the bottom of the panel, like "How these figures are worked out" on `src/app/tradeups/page.tsx`.
 - **Dividers:** use hairlines (`border-white/10`, `divide-white/10`), not boxes or shadows.
 - **Navigation:** a new top-level page goes in `LINKS` in `src/components/SiteHeader.tsx` and in `src/app/sitemap.ts`. Check that the header still fits at 1024px.

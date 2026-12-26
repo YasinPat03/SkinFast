@@ -19,9 +19,10 @@ export default function Home() {
   return (
     <div className="flex flex-1 flex-col items-center gap-section px-page pb-region">
       <JsonLd data={{ '@type': 'WebSite', name: SITE_NAME, alternateName: 'skinfast.app', url: `${SITE_URL}/` }} />
-      {/* A set height, so the search doesn't move when the figures below arrive. */}
-      <section className="flex min-h-[60dvh] w-full flex-col items-center justify-center py-region text-center">
-        <h1 className="font-pixel text-pixel-2 text-white min-[22rem]:text-pixel-3 sm:text-pixel-4">
+      {/* On wide screens it takes the height the lists leave, so they are in view from the start.
+          Their placeholder is as tall as they are, so the search doesn't move when they arrive. */}
+      <section className="flex min-h-[60dvh] w-full flex-col items-center justify-center py-region text-center lg:min-h-0 lg:flex-1 lg:py-related lg-short:py-0">
+        <h1 className="font-pixel text-pixel-2 text-white min-[22rem]:text-pixel-3 sm:text-pixel-4 lg-short:text-pixel-3">
           <ScrambleText text="Skin" speed={80} /><span className="text-violet-300"><ScrambleText text="Fast" speed={80} /></span>
         </h1>
         <p className="mt-related mb-section text-base font-medium text-balance text-white sm:text-xl">

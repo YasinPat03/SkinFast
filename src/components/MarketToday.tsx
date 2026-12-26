@@ -13,14 +13,22 @@ import { getCatalog } from '@/lib/tradeup/catalog-db';
 import type { TradeupLeaderboardEntry } from '@/lib/tradeup/types';
 
 const ROWS = 4;
+// Shorter windows show fewer rows, so the lists still fit under the search. The set
+// heights leave room for one name that wraps, so it doesn't move the search.
+// Lines go above rows, not below (divide-y), so hiding the last row hides its line.
+const LIST = '*:border-white/10 [&>*+*]:border-t lg:min-h-72 lg-medium:min-h-56 lg-medium:[&>:nth-child(4)]:hidden lg-short:min-h-40 lg-short:[&>:nth-child(3)]:hidden';
 
 function top(catalog: Catalog, sort: ExploreSort): ExploreRow[] {
   return exploreSkins(catalog, { query: '', weapon: '', rarity: '', wear: '', kind: 'normal', minCents: null, maxCents: null, sort }).slice(0, ROWS);
 }
 
-function shortName(entry: TradeupLeaderboardEntry): string {
+// The other skins of a mix go on the second line, so a row stays two lines tall.
+function contractRow(entry: TradeupLeaderboardEntry): { name: string; detail: string } {
   const { quantity, name, rest } = contractName(entry);
-  return `${quantity}× ${name}${rest ? ` + ${rest}` : ''}`;
+  return {
+    name: `${quantity}× ${name}`,
+    detail: `${rest ? `+ ${rest}` : contractMakeup(entry)}, ${entry.cost_checked ? '' : 'about '}${formatPrice(entry.total_cost_cents)}`,
+  };
 }
 
 // Three things worth a look right now. The home page works without them, so a
@@ -44,7 +52,7 @@ export default async function MarketToday() {
     <div className="panel grid w-full max-w-6xl divide-white/10 text-left max-lg:divide-y lg:auto-cols-fr lg:grid-flow-col lg:divide-x">
       <Column title={checked.length > 0 ? 'Trade ups that pay' : 'Best trade ups'} more="/tradeups" moreLabel="All trade ups" isEmpty={contracts.length === 0}>
         {contracts.map((entry) => (
-          <Row key={entry.id} href={contractHref(entry)} image={entry.inputs[0].image_url} name={shortName(entry)} detail={`${contractMakeup(entry)}, ${entry.cost_checked ? '' : 'about '}${formatPrice(entry.total_cost_cents)}`} figure={formatSignedPrice(entry.ev_cents)} note="on average" />
+          <Row key={entry.id} href={contractHref(entry)} image={entry.inputs[0].image_url} {...contractRow(entry)} figure={formatSignedPrice(entry.ev_cents)} note="on average" />
         ))}
       </Column>
       <Column title="Below usual price" more="/skins?sort=discount" moreLabel="All below usual" isEmpty={cheap.length === 0}>
@@ -68,8 +76,8 @@ export function MarketTodaySkeleton() {
       {Array.from({ length: 3 }, (_, column) => (
         <div key={column} className="space-y-related p-panel">
           <div className="flex h-11 items-center"><Skeleton className="h-5 w-40" /></div>
-          <div className="space-y-group">
-            {Array.from({ length: ROWS }, (_, row) => <Skeleton key={row} className="h-15 w-full" />)}
+          <div className={LIST}>
+            {Array.from({ length: ROWS }, (_, row) => <div key={row} className="py-item"><Skeleton className="h-[42px] w-full" /></div>)}
           </div>
         </div>
       ))}
@@ -85,7 +93,7 @@ function Column({ title, more, moreLabel, isEmpty, children }: { title: string; 
         <h2 className="text-base font-medium text-white">{title}</h2>
         <Link href={more} className="text-action inline-flex min-h-11 items-center text-sm">{moreLabel}</Link>
       </div>
-      <ul className="divide-y divide-white/10">{children}</ul>
+      <ul className={LIST}>{children}</ul>
     </section>
   );
 }
