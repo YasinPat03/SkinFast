@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cooldownMs, decideSlice, nextIntervalMs } from '../src/lib/market/scheduler';
+import { cooldownMs, decideSlice, nextIntervalMs, syncAfterDiscovery } from '../src/lib/market/scheduler';
 
 const HOUR = 3_600_000;
 const now = Date.parse('2026-12-03T12:00:00Z');
@@ -73,4 +73,26 @@ test('AIMD pacing widens on 429 and decays smoothly after sustained clean slices
     nextIntervalMs({ currentMs: 15_000, minMs: 15_000, maxMs: 60_000, rateLimited: false, cleanRequests: 10 }),
     15_000,
   );
+});
+
+test('pacing recovers from the widest spacing, where only four requests fit in a slice', () => {
+  const clean = { minMs: 15_000, maxMs: 60_000, rateLimited: false };
+  assert.equal(nextIntervalMs({ ...clean, currentMs: 60_000, cleanRequests: 4 }), 59_000);
+  assert.equal(nextIntervalMs({ ...clean, currentMs: 60_000, cleanRequests: 2 }), 60_000);
+
+  // Requests that fit when they may start during the first 185 s (the CLI worker).
+  let interval = 60_000;
+  for (let slice = 0; slice < 45; slice++) {
+    interval = nextIntervalMs({ ...clean, currentMs: interval, cleanRequests: Math.floor(185_000 / (interval + 1_500)) + 1 });
+  }
+  assert.equal(interval, 15_000);
+});
+
+test('a discovery pass that fails does not hold up prices, a rate limit does', () => {
+  assert.equal(syncAfterDiscovery({ status: 'ok', completed: true, rateLimited: false }), true);
+  assert.equal(syncAfterDiscovery({ status: 'failed', completed: false, rateLimited: false }), true);
+  assert.equal(syncAfterDiscovery({ status: 'failed', completed: false, rateLimited: true }), false);
+  // Out of time, more pages to go.
+  assert.equal(syncAfterDiscovery({ status: 'ok', completed: false, rateLimited: false }), false);
+  assert.equal(syncAfterDiscovery({ status: 'crashed', completed: false, rateLimited: false }), false);
 });

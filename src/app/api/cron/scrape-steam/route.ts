@@ -9,7 +9,7 @@ import {
   type MarketSyncResult,
   SYNC_FETCH_RESERVE_MS,
 } from '@/lib/market/market-scan';
-import { decideSlice } from '@/lib/market/scheduler';
+import { decideSlice, syncAfterDiscovery } from '@/lib/market/scheduler';
 import { getStates, withLock } from '@/lib/market/state';
 import {
   STEAM_LOCK_KEY,
@@ -115,11 +115,14 @@ async function runSlice(): Promise<SliceReport> {
   }
 
   // Run unified skin sync when discovery is not due, or with any remaining
-  // budget after a discovery pass finishes.
-  const discoveryFinished =
-    report.discovery && 'result' in report.discovery && report.discovery.result.completedDiscovery;
+  // budget after a discovery pass finishes or fails.
+  const discoveryLeavesRoom = !!report.discovery && syncAfterDiscovery({
+    status: report.discovery.status,
+    completed: 'result' in report.discovery && report.discovery.result.completedDiscovery,
+    rateLimited: discoveryRateLimited(report.discovery),
+  });
   const syncBudget = deadline - Date.now();
-  if (!report.rate_limited && (choice === 'sync' || discoveryFinished) && syncBudget >= MIN_SYNC_BUDGET_MS) {
+  if (!report.rate_limited && (choice === 'sync' || discoveryLeavesRoom) && syncBudget >= MIN_SYNC_BUDGET_MS) {
     report.sync = await runMarketSyncJob({
       budgetMs: syncBudget,
       listingsStaleHours: envInt('LISTINGS_STALE_HOURS', 12),

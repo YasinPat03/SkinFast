@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS crate_skins (
 -- Listing state of each tracked variant, from Steam's market search.
 --   lowest_price_cents  lowest active listing in USD cents; NULL = confirmed to
 --                       have no active listing
---   sell_listings       number of active listings
+--   sell_listings       number of active listings; NULL = not known
 --   updated_at          when that was last confirmed
 -- median_price_cents and volume are no longer written or read (they came from
 -- the retired priceoverview scraper).

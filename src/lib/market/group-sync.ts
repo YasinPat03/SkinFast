@@ -24,7 +24,8 @@ import {
 export type GroupSyncStatus =
   // Listing prices and sale history were written.
   | 'ok'
-  // The page carried no market data (Steam serves that for an unlisted variant).
+  // The page carried no market data (Steam serves that for an unlisted variant),
+  // or data for another item.
   | 'no_data'
   // The page is not in USD and no trustworthy conversion rate is available.
   | 'currency_unknown';
@@ -107,6 +108,13 @@ export async function syncListingGroup(
   };
   if (!group.hasMarketData) return result;
 
+  // An outdated group id can lead to another item's page. Read as this item's,
+  // it would mark every variant as unlisted and never sold.
+  const own = new Set(item.variants.map((variant) => variant.marketHashName));
+  if (![...group.buckets.map((bucket) => bucket.marketHashName), ...group.histories.keys()].some((name) => own.has(name))) {
+    return result;
+  }
+
   // A bucket with no lowest price has no active listing; any tracked variant
   // omitted from a non-empty bucket list (e.g. a souvenir wear that was never
   // listed) also has no active listing. Both hold in any currency.
@@ -165,7 +173,8 @@ export async function syncListingGroup(
       .map((bucket) => ({
         marketHashName: bucket.marketHashName,
         priceCents: Math.max(1, Math.round(bucket.minPriceMinor * usdRate)),
-        listings: null,
+        // Steam counts listings only for the variant whose order book it includes.
+        listings: group.orderbooks.get(bucket.marketHashName)?.sellOrders || null,
       })),
   );
   result.listingsWritten = saved.written;

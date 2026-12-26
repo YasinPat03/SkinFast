@@ -3,7 +3,7 @@
 // Column meanings:
 //   prices.lowest_price_cents  lowest active Steam listing in USD cents;
 //                              NULL = confirmed to have no active listing
-//   prices.sell_listings       number of active listings
+//   prices.sell_listings       number of active listings; NULL = not known
 //   prices.updated_at          when the two columns above were last confirmed
 //   last_sold_avg.avg_last5_cents  average of the last 5 Steam sales, USD cents
 //   last_sold_avg.sample_count     sales in that average; 0 = Steam has no sale
@@ -19,6 +19,7 @@ export interface ListingQuote {
   marketHashName: string;
   priceCents: number;
   // Number of active listings; null when the source only says "at least one".
+  // Null replaces an older count, which would otherwise be shown as current.
   listings: number | null;
 }
 
@@ -54,7 +55,7 @@ export async function saveListings(quotes: ListingQuote[]): Promise<{ written: s
       INSERT INTO prices ${sql(rows, 'market_hash_name', 'lowest_price_cents', 'sell_listings')}
       ON CONFLICT (market_hash_name) DO UPDATE SET
         lowest_price_cents = EXCLUDED.lowest_price_cents,
-        sell_listings = COALESCE(EXCLUDED.sell_listings, GREATEST(COALESCE(prices.sell_listings, 0), 1)),
+        sell_listings = EXCLUDED.sell_listings,
         updated_at = NOW()
     `;
   }

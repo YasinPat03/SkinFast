@@ -34,6 +34,19 @@ export function decideSlice(input: SliceInput): SliceChoice {
   return input.now - completedAt >= input.discoveryIntervalHours * 3_600_000 ? 'discovery' : 'sync';
 }
 
+export interface DiscoveryRun {
+  status: 'ok' | 'failed' | 'crashed' | 'skipped';
+  completed: boolean;
+  rateLimited: boolean;
+}
+
+// Whether prices may be synced with what is left of a slice that ran discovery.
+// A pass that failed is retried on the next slice, and prices must not wait for
+// it: a search page Steam keeps answering badly would stop every update.
+export function syncAfterDiscovery(run: DiscoveryRun): boolean {
+  return !run.rateLimited && (run.completed || run.status === 'failed');
+}
+
 const BASE_COOLDOWN_MS = 5 * 60 * 1000;
 const MAX_COOLDOWN_MS = 60 * 60 * 1000;
 
@@ -60,6 +73,9 @@ export interface AdaptiveIntervalInput {
 const RATE_LIMIT_MULTIPLIER = 1.5;
 const CLEAN_DECAY_MS = 1_000;
 const MIN_CLEAN_REQUESTS_TO_SPEED_UP = 5;
+// Time a slice reliably has for starting requests. At the widest spacing fewer
+// than five fit, and asking for five would keep the spacing there for good.
+const REQUEST_WINDOW_MS = 180_000;
 
 // AIMD pacing: any 429 increases spacing by 50% (up to maxMs) so subsequent
 // slices settle underneath Steam's per-IP threshold; sustained clean slices
@@ -70,7 +86,8 @@ export function nextIntervalMs(input: AdaptiveIntervalInput): number {
   if (input.rateLimited) {
     return clamp(base * RATE_LIMIT_MULTIPLIER);
   }
-  if (input.cleanRequests >= MIN_CLEAN_REQUESTS_TO_SPEED_UP) {
+  const sustained = Math.min(MIN_CLEAN_REQUESTS_TO_SPEED_UP, Math.max(1, Math.floor(REQUEST_WINDOW_MS / base)));
+  if (input.cleanRequests >= sustained) {
     return clamp(base - CLEAN_DECAY_MS);
   }
   return base;

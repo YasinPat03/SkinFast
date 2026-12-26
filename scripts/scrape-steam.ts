@@ -17,7 +17,7 @@ import sql from '../src/lib/db';
 import { hasGroupIds } from '../src/lib/market/group-cache';
 import { runDepthJob, runDiscoveryJob, runMarketSyncJob } from '../src/lib/market/jobs';
 import { DISCOVERY_STATE_KEYS, SYNC_FETCH_RESERVE_MS } from '../src/lib/market/market-scan';
-import { decideSlice } from '../src/lib/market/scheduler';
+import { decideSlice, syncAfterDiscovery } from '../src/lib/market/scheduler';
 import { getStates, setStates, withLock } from '../src/lib/market/state';
 import {
   STEAM_LOCK_KEY,
@@ -83,7 +83,7 @@ async function runOneSlice(options: {
     let cleanRequests = 0;
     let rateLimited = false;
     let retryAfterMs: number | null = null;
-    let discoveryCompleted = false;
+    let discoveryLeavesRoom = false;
 
     if (choice === 'discovery') {
       const outcome = await runDiscoveryJob({
@@ -92,12 +92,16 @@ async function runOneSlice(options: {
       });
       if ('result' in outcome) {
         cleanRequests += outcome.result.pagesFetched;
-        discoveryCompleted = outcome.result.completedDiscovery;
         if (outcome.result.stoppedBy === 'rate_limited') {
           rateLimited = true;
           retryAfterMs = outcome.result.retryAfterMs;
         }
       }
+      discoveryLeavesRoom = syncAfterDiscovery({
+        status: outcome.status,
+        completed: 'result' in outcome && outcome.result.completedDiscovery,
+        rateLimited,
+      });
     }
 
     if (choice === 'sync') {
@@ -114,7 +118,7 @@ async function runOneSlice(options: {
     }
 
     const syncBudget = deadline - Date.now();
-    if (!rateLimited && (choice === 'sync' || discoveryCompleted) && syncBudget >= MIN_SYNC_BUDGET_MS) {
+    if (!rateLimited && (choice === 'sync' || discoveryLeavesRoom) && syncBudget >= MIN_SYNC_BUDGET_MS) {
       const outcome = await runMarketSyncJob({
         budgetMs: syncBudget,
         listingsStaleHours: options.listingsStaleHours,
