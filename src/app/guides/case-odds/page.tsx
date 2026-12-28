@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import GuidePage, { GuideSection, GuideTable } from '@/components/GuidePage';
-import { formatChance, formatPrice } from '@/lib/format';
+import Price from '@/components/Price';
+import { formatChance } from '@/lib/format';
 import { guideHref, guideOf } from '@/lib/guides';
 import { pageMetadata } from '@/lib/page-metadata';
 import { KEY_CENTS, RARE_TIER, TIER_CHANCES, wearChances } from '@/lib/tradeup/cases';
@@ -19,7 +20,6 @@ const knife = TIER_CHANCES.get(RARE_TIER)!;
 const perKnife = Math.round(1 / knife);
 // Openings until the chance of at least one knife passes one half.
 const evenOdds = Math.ceil(Math.log(0.5) / Math.log(1 - knife));
-const dollars = (cents: number) => formatPrice(Math.round(cents / 100) * 100).replace('.00', '');
 const oneIn = (chance: number) => (chance > 0.5 ? 'about 4 in 5' : `1 in ${Math.round(1 / chance).toLocaleString('en-US')}`);
 
 export default function CaseOdds() {
@@ -41,9 +41,9 @@ export default function CaseOdds() {
         <p>One in {perKnife} doesn’t mean you get one after {perKnife} cases. Every case starts from zero, so you can open far more and still have nothing.</p>
         <GuideTable
           head={['Cases opened', 'Chance of a knife or gloves', 'Spent on keys']}
-          rows={[10, 50, 100, evenOdds, 500, 1000].map((count) => [count.toLocaleString('en-US'), formatChance(1 - (1 - knife) ** count), dollars(count * KEY_CENTS)])}
+          rows={[10, 50, 100, evenOdds, 500, 1000].map((count) => [count.toLocaleString('en-US'), formatChance(1 - (1 - knife) ** count), <Price key={count} cents={count * KEY_CENTS} as="whole" />])}
         />
-        <p>It takes {evenOdds} cases to have an even chance. The keys alone cost {dollars(evenOdds * KEY_CENTS)}, and you still have to buy the cases.</p>
+        <p>It takes {evenOdds} cases to have an even chance. The keys alone cost <Price cents={evenOdds * KEY_CENTS} as="whole" />, and you still have to buy the cases.</p>
       </GuideSection>
 
       <GuideSection title="What wear will it have?">

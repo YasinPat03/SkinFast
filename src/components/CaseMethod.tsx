@@ -1,5 +1,5 @@
 import { ChevronDown } from '@keyline-icons/react/sharp/icons/chevron-down';
-import { formatPrice } from '@/lib/format';
+import Price from '@/components/Price';
 import { KEY_CENTS } from '@/lib/tradeup/cases';
 
 export default function CaseMethod() {
@@ -10,7 +10,7 @@ export default function CaseMethod() {
         How these figures are worked out
       </summary>
       <dl className="grid gap-group px-panel pb-panel leading-6 md:grid-cols-2 [&_dd]:max-w-prose [&_dt]:font-medium [&_dt]:text-white">
-        <div><dt>Cost</dt><dd>The cheapest listing of the case on Steam, plus {formatPrice(KEY_CENTS)} for a key.</dd></div>
+        <div><dt>Cost</dt><dd>The cheapest listing of the case on Steam, plus <Price cents={KEY_CENTS} /> for a key.</dd></div>
         <div><dt>You get back</dt><dd>What everything in the case sells for after Steam’s fees, weighted by how often it drops. Prices are the middle of up to 15 recent sales.</dd></div>
         <div><dt>Rarity odds</dt><dd>The ones Valve’s partner in China published in 2017. Skins of one rarity are equally likely, and one in ten is StatTrak.</dd></div>
         <div><dt>Wear odds</dt><dd>Valve has never published these. We use what players have measured from their own drops, so this is the least certain part.</dd></div>

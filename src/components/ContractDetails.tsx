@@ -6,8 +6,9 @@ import { ArrowUpRight } from '@keyline-icons/react/sharp/icons/arrow-up-right';
 import InputWear from '@/components/InputWear';
 import Notice from '@/components/Notice';
 import OpenDetails from '@/components/OpenDetails';
+import Price from '@/components/Price';
 import SkinImage from '@/components/SkinImage';
-import { formatChance, formatFloatRange, formatPrice, steamListingUrl } from '@/lib/format';
+import { formatChance, formatFloatRange, steamListingUrl } from '@/lib/format';
 import { skinHref } from '@/lib/slug';
 import { contractHref } from '@/lib/tradeup/build-url';
 import type { TradeupLeaderboardEntry, TradeupLeaderboardOutcome } from '@/lib/tradeup/types';
@@ -46,7 +47,7 @@ function ContractDetails({ entry }: { entry: ContractRowEntry }) {
                     <span className="block text-zinc-400">{part.collection_name}</span>
                   </span>
                   <span className="shrink-0 text-right text-white">
-                    {formatPrice(part.total_cents)}
+                    <Price cents={part.total_cents} />
                     {!part.cost_checked && <span className="block text-zinc-400">estimate</span>}
                   </span>
                   <ArrowUpRight className="size-4 shrink-0 text-zinc-400" /><span className="sr-only">(opens Steam in a new tab)</span>
@@ -56,8 +57,8 @@ function ContractDetails({ entry }: { entry: ContractRowEntry }) {
           </ul>
         )}
         <dl className="space-y-related text-sm [&_dd]:text-right [&_dd]:text-white [&_dt]:text-zinc-400 [&>div]:flex [&>div]:justify-between [&>div]:gap-sibling">
-          {!isMix && <div><dt>Cheapest copy</dt><dd>{formatPrice(input.price_cents)}</dd></div>}
-          <div><dt>All {entry.num_inputs} {isMix ? 'skins' : 'copies'}</dt><dd>{formatPrice(cost)}</dd></div>
+          {!isMix && <div><dt>Cheapest copy</dt><dd><Price cents={input.price_cents} /></dd></div>}
+          <div><dt>All {entry.num_inputs} {isMix ? 'skins' : 'copies'}</dt><dd><Price cents={cost} /></dd></div>
           {!isMix && (
             <div>
               <dt>{entry.any_float ? 'Float' : 'Average float'}</dt>
@@ -65,7 +66,7 @@ function ContractDetails({ entry }: { entry: ContractRowEntry }) {
             </div>
           )}
           {isMix && <div><dt>Float</dt><dd>{entry.any_float ? 'Any in these wears' : 'Inside the range of each skin'}</dd></div>}
-          <div><dt>You keep on average</dt><dd>{formatPrice(entry.expected_return_cents)}</dd></div>
+          <div><dt>You keep on average</dt><dd><Price cents={entry.expected_return_cents} /></dd></div>
           {!isMix && <div><dt>{entry.contract_type === 'gold' ? 'Case' : 'Collection'}</dt><dd>{input.collection_name}</dd></div>}
         </dl>
         {!entry.cost_checked && (
@@ -104,7 +105,7 @@ function ContractDetails({ entry }: { entry: ContractRowEntry }) {
                       <span className="block text-zinc-400">{outcome.expected_wear}{outcome.sold_30d != null && `, ${outcome.sold_30d.toLocaleString('en-US')} sold a month`}</span>
                     </span>
                     <span className="w-14 text-right text-zinc-300">{formatChance(outcome.probability)}</span>
-                    <span className="w-20 text-right text-white">{formatPrice(outcome.net_cents)}<span className="block text-zinc-400">you keep</span></span>
+                    <span className="min-w-20 shrink-0 text-right text-white"><Price cents={outcome.net_cents} /><span className="block text-zinc-400">you keep</span></span>
                   </Link>
                 </li>
               ))}

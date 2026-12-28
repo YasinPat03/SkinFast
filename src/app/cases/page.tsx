@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import CaseMethod from '@/components/CaseMethod';
+import Price from '@/components/Price';
 import SkinImage from '@/components/SkinImage';
 import { casesOf } from '@/lib/explore';
-import { formatChance, formatPrice, formatShare } from '@/lib/format';
+import { formatChance, formatShare } from '@/lib/format';
 import { pageMetadata } from '@/lib/page-metadata';
 import { slugOf } from '@/lib/slug';
 import { caseValue } from '@/lib/tradeup/cases';
@@ -62,10 +63,10 @@ export default async function CasesPage() {
                     <span className="w-24 shrink-0 text-right text-sm text-zinc-300 lg:hidden"><span className="sr-only">Chance to come out </span>{formatChance(value.profitChance)} ahead</span>
                   )}
                 </span>
-                <span className="text-right max-lg:hidden"><span className="sr-only">Case and key </span>{value.costCents == null ? <span className="text-sm text-zinc-400">Not read yet</span> : formatPrice(value.costCents)}</span>
+                <span className="text-right max-lg:hidden"><span className="sr-only">Case and key </span>{value.costCents == null ? <span className="text-sm text-zinc-400">Not read yet</span> : <Price cents={value.costCents} />}</span>
                 <span className="text-right">
-                  <span className="sr-only">You get back </span>{formatPrice(Math.round(value.returnCents))}
-                  {value.costCents != null && <span className="block text-sm text-zinc-300 lg:hidden">of {formatPrice(value.costCents)}</span>}
+                  <span className="sr-only">You get back </span><Price cents={Math.round(value.returnCents)} />
+                  {value.costCents != null && <span className="block text-sm text-zinc-300 lg:hidden">of <Price cents={value.costCents} /></span>}
                 </span>
                 <span className="text-right text-zinc-300 max-lg:hidden"><span className="sr-only">Chance to come out ahead </span>{value.profitChance == null ? '–' : formatChance(value.profitChance)}</span>
               </Link>

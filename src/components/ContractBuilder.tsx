@@ -10,10 +10,12 @@ import { Search } from '@keyline-icons/react/sharp/icons/search';
 import { X } from '@keyline-icons/react/sharp/icons/x';
 import Notice from '@/components/Notice';
 import OutcomeStrip from '@/components/OutcomeStrip';
+import Price from '@/components/Price';
 import SkinImage from '@/components/SkinImage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SwitchField } from '@/components/ui/switch';
-import { formatChance, formatFloatRange, formatPrice, formatSignedPercent, formatSignedPrice, pluralize, steamListingUrl } from '@/lib/format';
+import { useCurrency } from '@/lib/currency-store';
+import { formatChance, formatFloatRange, formatPrice, formatSignedPercent, pluralize, steamListingUrl } from '@/lib/format';
 import { WEAR_ORDER, rarityTextColor, shortWear } from '@/lib/skin-display';
 import { skinHref } from '@/lib/slug';
 import { type Build, type BuildLine, buildHref, encodeBuild } from '@/lib/tradeup/build-url';
@@ -216,7 +218,7 @@ function Line({ line, input, statTrak, room, onChange }: {
           <span className="block text-zinc-400">{input.collection_name}</span>
         </div>
         <a href={steamListingUrl(input.market_hash_name)} target="_blank" rel="noreferrer" className="text-right text-base font-medium text-white underline decoration-white/25 underline-offset-4 hover:decoration-violet-300">
-          {input.total_cents == null ? 'Not for sale' : formatPrice(input.total_cents)}
+          {input.total_cents == null ? 'Not for sale' : <Price cents={input.total_cents} />}
           <span className="sr-only"> on Steam (opens in a new tab)</span>
         </a>
         <button type="button" onClick={() => onChange(null)} aria-label={`Remove ${name}`} className="grid size-11 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-white/5 hover:text-white">
@@ -252,7 +254,7 @@ function Line({ line, input, statTrak, room, onChange }: {
         <p className="text-amber-200">{input.for_sale != null && input.price_cents != null ? `Only ${input.for_sale} for sale right now.` : 'Nobody is selling this right now.'}</p>
       )}
       {input.total_cents != null && input.price_cents != null && input.cost_checked && input.total_cents > input.price_cents * input.quantity * 1.02 && (
-        <p className="text-zinc-400">The first copy costs {formatPrice(input.price_cents)}. The rest cost more.</p>
+        <p className="text-zinc-400">The first copy costs <Price cents={input.price_cents} />. The rest cost more.</p>
       )}
     </li>
   );
@@ -271,6 +273,7 @@ function Picker({ statTrak, rarityId, rarityName, isFull, onAdd }: {
   isFull: boolean;
   onAdd: (option: BuildOption, version: BuildOption['versions'][number]) => void;
 }) {
+  const currency = useCurrency();
   const [query, setQuery] = useState('');
   const [chosenRarity, setChosenRarity] = useState('');
   const [found, setFound] = useState<{ options: BuildOption[]; total: number } | null>(null);
@@ -346,11 +349,11 @@ function Picker({ statTrak, rarityId, rarityName, isFull, onAdd }: {
                           type="button"
                           disabled={isFull}
                           onClick={() => onAdd(option, version)}
-                          aria-label={`Add ${option.skin_name}, ${version.is_souvenir ? 'Souvenir ' : ''}${version.wear}, ${formatPrice(version.price_cents)}`}
+                          aria-label={`Add ${option.skin_name}, ${version.is_souvenir ? 'Souvenir ' : ''}${version.wear}, ${formatPrice(version.price_cents, currency)}`}
                           className="flex min-h-11 items-center gap-related rounded-lg border border-zinc-700 bg-zinc-900 px-item text-zinc-300 enabled:hover:border-violet-300 enabled:hover:text-white disabled:opacity-50"
                         >
                           <span className={version.is_souvenir ? 'text-yellow-300' : ''}>{version.is_souvenir && 'Souv. '}{shortWear(version.wear)}</span>
-                          <span className="text-white">{formatPrice(version.price_cents)}</span>
+                          <span className="text-white"><Price cents={version.price_cents} /></span>
                         </button>
                       ))}
                     </div>
@@ -406,16 +409,16 @@ function Result({ evaluation }: { evaluation: BuildEvaluation }) {
       {cost == null ? (
         <div>
           <p className="text-zinc-400">On average you keep</p>
-          <p className="text-3xl font-semibold text-white">{formatPrice(result.expected_return_cents)}</p>
+          <p className="text-3xl font-semibold text-white"><Price cents={result.expected_return_cents} /></p>
           <p className="mt-bound text-pretty text-zinc-300">There aren’t enough copies for sale to know the cost, so we can’t say what you’d gain or lose.</p>
         </div>
       ) : (
         <div className="space-y-group">
           <div>
             <p className="text-zinc-400">On average you {result.ev_cents >= 0 ? 'gain' : 'lose'}</p>
-            <p className={`text-3xl font-semibold ${evColor}`}>{formatPrice(Math.abs(result.ev_cents))}</p>
+            <p className={`text-3xl font-semibold ${evColor}`}><Price cents={Math.abs(result.ev_cents)} /></p>
             {evLow !== evHigh && (
-              <p className="mt-bound text-zinc-300">{formatSignedPrice(evLow)} to {formatSignedPrice(evHigh)}, depending on floats</p>
+              <p className="mt-bound text-zinc-300"><Price cents={evLow} signed /> to <Price cents={evHigh} signed />, depending on floats</p>
             )}
           </div>
           <div className="space-y-related">
@@ -423,8 +426,8 @@ function Result({ evaluation }: { evaluation: BuildEvaluation }) {
             <p className="text-zinc-300"><span className="font-medium text-white">{formatChance(result.profit_chance)}</span> chance of coming out ahead</p>
           </div>
           <dl className="space-y-related [&_dd]:text-right [&_dd]:text-white [&_dt]:text-zinc-400 [&>div]:flex [&>div]:justify-between [&>div]:gap-sibling">
-            <div><dt>{isPartial ? 'Cost, if filled the same way' : evaluation.cost_checked ? 'Cost' : 'Cost, estimated'}</dt><dd>{formatPrice(cost)}</dd></div>
-            <div><dt>You keep on average</dt><dd>{formatPrice(result.expected_return_cents)}</dd></div>
+            <div><dt>{isPartial ? 'Cost, if filled the same way' : evaluation.cost_checked ? 'Cost' : 'Cost, estimated'}</dt><dd><Price cents={cost} /></dd></div>
+            <div><dt>You keep on average</dt><dd><Price cents={result.expected_return_cents} /></dd></div>
             <div><dt>Return on cost</dt><dd>{formatSignedPercent(result.roi_percent)}</dd></div>
           </dl>
         </div>
@@ -462,10 +465,10 @@ function Outcome({ outcome, cost, statTrak }: { outcome: BuildOutcome; cost: num
           {outcome.float_range && <>, <span className="whitespace-nowrap">float {outcome.float_range[0] === outcome.float_range[1] ? outcome.float_range[0].toFixed(4) : formatFloatRange(outcome.float_range)}</span></>}
         </span>
         {others.length > 0 && <span className="block text-amber-200">Could be {others.join(' or ')}</span>}
-        {outcome.price_cents == null && <span className="block text-amber-200">No recorded sales, counted as $0</span>}
+        {outcome.price_cents == null && <span className="block text-amber-200">No recorded sales, counted as <Price cents={0} as="short" /></span>}
       </div>
       <span className="text-right text-zinc-300">{formatChance(outcome.probability)}</span>
-      <span className={`w-16 text-right sm:w-20 ${isAhead ? 'text-green-400' : 'text-white'}`}>{formatPrice(outcome.net_cents)}</span>
+      <span className={`min-w-16 shrink-0 text-right sm:min-w-20 ${isAhead ? 'text-green-400' : 'text-white'}`}><Price cents={outcome.net_cents} /></span>
     </li>
   );
 }
@@ -496,7 +499,7 @@ function FloatSteps({ evaluation, result }: { evaluation: BuildEvaluation; resul
                   {formatFloatRange([toFloat(step.range[0]), toFloat(step.range[1])])}
                   {step.current && <span className="tag ml-related bg-violet-300/15 text-violet-200">Yours</span>}
                 </th>
-                <td className="py-item-y text-right">{formatPrice(step.return_cents)}</td>
+                <td className="py-item-y text-right"><Price cents={step.return_cents} /></td>
               </tr>
             ))}
           </tbody>

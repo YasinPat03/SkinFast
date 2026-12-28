@@ -7,11 +7,14 @@ import { ChevronDown } from '@keyline-icons/react/sharp/icons/chevron-down';
 import { LoaderCircle } from '@keyline-icons/react/sharp/icons/loader-circle';
 import Notice from '@/components/Notice';
 import OutcomeStrip from '@/components/OutcomeStrip';
+import Price from '@/components/Price';
 import SkinImage from '@/components/SkinImage';
 import { SwitchField } from '@/components/ui/switch';
 import { Segment, SegmentedControl } from '@/components/ui/toggle-group';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatChance, formatFloatRange, formatPrice, formatSignedPrice, pluralize, steamListingUrl } from '@/lib/format';
+import type { Currency } from '@/lib/currency';
+import { useCurrency } from '@/lib/currency-store';
+import { formatChance, formatFloatRange, formatPrice, pluralize, steamListingUrl } from '@/lib/format';
 import { SLOW_SALES_PER_MONTH } from '@/lib/market/pace';
 import { WEAR_ORDER, shortWear } from '@/lib/skin-display';
 import { skinHref } from '@/lib/slug';
@@ -44,10 +47,10 @@ function describeRequirement(info: RequestedWearInfo, wear: string): string {
 }
 
 // "2 outcomes have no active listing and 1 outcome has no recorded sales (counted as $0)"
-function describeSkew(unlisted: number, unpriced: number): string {
+function describeSkew(unlisted: number, unpriced: number, currency: Currency): string {
   const parts: string[] = [];
   if (unlisted > 0) parts.push(`${pluralize(unlisted, 'outcome')} ${unlisted === 1 ? 'has' : 'have'} no active listing`);
-  if (unpriced > 0) parts.push(`${pluralize(unpriced, 'outcome')} ${unpriced === 1 ? 'has' : 'have'} no recorded sales (counted as $0)`);
+  if (unpriced > 0) parts.push(`${pluralize(unpriced, 'outcome')} ${unpriced === 1 ? 'has' : 'have'} no recorded sales (counted as ${formatPrice(0, currency, 'short')})`);
   return parts.join(' and ');
 }
 
@@ -339,24 +342,24 @@ function ComboRow({ combo, skinId, targetWear, isStatTrak }: {
                 label={lands ? 'chance to hit' : 'chance of this skin in another wear'}
                 segments={current.all_outcomes.map((outcome) => ({ share: outcome.probability, good: outcome.is_target }))}
               />
-              <span className="min-w-32 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{current.cost_checked ? 'Cost' : 'Est. cost'} {formatPrice(current.total_cost_cents)}</span>
+              <span className="min-w-32 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{current.cost_checked ? 'Cost' : 'Est. cost'} <Price cents={current.total_cost_cents} /></span>
             </span>
             {!lands && <span className="mt-bound block text-sm text-amber-200">Gives {actualWear}, not {targetWear}</span>}
             {lands && current.requires_specific_floats && <span className="mt-bound block text-sm text-amber-200">Floats matter</span>}
           </span>
 
           <span className="text-right text-base text-zinc-200 max-lg:hidden">
-            <span className="sr-only">Cost </span>{formatPrice(current.total_cost_cents)}
+            <span className="sr-only">Cost </span><Price cents={current.total_cost_cents} />
             {!current.cost_checked && <span className="block text-sm text-zinc-400">estimate</span>}
           </span>
           <span className="text-right text-base font-semibold text-white">
-            <span className="sr-only">Cost per hit </span>{formatPrice(current.cost_per_attempt_cents)}
+            <span className="sr-only">Cost per hit </span><Price cents={current.cost_per_attempt_cents} />
             <span aria-hidden className="block text-sm font-normal text-zinc-300 lg:hidden">per hit</span>
-            <span className={`block text-sm font-normal lg:hidden ${evColor}`}><abbr title="Expected value" className="text-zinc-300 no-underline">EV</abbr> {formatSignedPrice(current.ev_cents)}</span>
+            <span className={`block text-sm font-normal lg:hidden ${evColor}`}><abbr title="Expected value" className="text-zinc-300 no-underline">EV</abbr> <Price cents={current.ev_cents} signed /></span>
             {skewed && <span className="block text-sm font-normal text-amber-200 lg:hidden">May be off</span>}
           </span>
           <span className={`text-right text-base max-lg:hidden ${evColor}`}>
-            <span className="sr-only">Expected value </span>{formatSignedPrice(current.ev_cents)}
+            <span className="sr-only">Expected value </span><Price cents={current.ev_cents} signed />
             {skewed && <span className="block text-sm text-amber-200">May be off</span>}
           </span>
           <ChevronDown className="chevron size-5 justify-self-end text-zinc-400" />
@@ -382,6 +385,7 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
   targetWear: string;
   isStatTrak: boolean;
 }) {
+  const currency = useCurrency();
   const lands = current.target_matches_requested_wear;
   const exact = current.float_source === 'exact';
   const unlisted = current.all_outcomes.filter((outcome) => outcome.unlisted_wears.length > 0).length;
@@ -402,7 +406,7 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
               </p>
             </Notice>
           )}
-          {(unlisted > 0 || unpriced > 0) && <Notice><p>{describeSkew(unlisted, unpriced)}, so expected value may be off.</p></Notice>}
+          {(unlisted > 0 || unpriced > 0) && <Notice><p>{describeSkew(unlisted, unpriced, currency)}, so expected value may be off.</p></Notice>}
         </div>
       )}
 
@@ -421,7 +425,7 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
                     {input.quantity}× {withStatTrak(input.skin_name, isStatTrak)}
                     <span className="block text-zinc-400">{input.is_souvenir ? 'Souvenir ' : ''}{input.wear_name}, {input.collection_name}</span>
                   </span>
-                  <span className="text-right">{formatPrice(input.total_cents)}{input.quantity > 1 && <span className="block text-zinc-400">from {formatPrice(input.price_cents)}</span>}</span>
+                  <span className="text-right"><Price cents={input.total_cents} />{input.quantity > 1 && <span className="block text-zinc-400">from <Price cents={input.price_cents} /></span>}</span>
                   <ArrowUpRight className="size-4 shrink-0 text-zinc-400" /><span className="sr-only">On Steam (opens in a new tab)</span>
                 </a>
                 {input.cannot_produce_target && (
@@ -441,7 +445,7 @@ function ComboDetails({ combo, current, onChange, skinId, targetWear, isStatTrak
           </ul>
           {evLow !== evHigh && (
             <p className="mt-related text-sm text-zinc-300">
-              Expected value runs from {formatSignedPrice(evLow)} to {formatSignedPrice(evHigh)}, depending on the floats you put in.
+              Expected value runs from <Price cents={evLow} signed /> to <Price cents={evHigh} signed />, depending on the floats you put in.
             </p>
           )}
         </div>
@@ -490,7 +494,7 @@ function OutcomeRow({ outcome, isStatTrak }: { outcome: TradeupOutcomeEvaluation
         {cautions.map((caution) => <span key={caution} className="block text-amber-200">{caution}</span>)}
       </div>
       <span className="w-14 text-right text-zinc-300">{formatChance(outcome.probability)}</span>
-      <span className="w-20 text-right text-white">{formatPrice(outcome.net_cents)}</span>
+      <span className="min-w-20 shrink-0 text-right text-white"><Price cents={outcome.net_cents} /></span>
     </li>
   );
 }

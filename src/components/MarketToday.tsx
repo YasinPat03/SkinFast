@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import Price from '@/components/Price';
 import SkinImage from '@/components/SkinImage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type ExploreRow, type ExploreSort, discountOf, exploreSkins } from '@/lib/explore';
-import { formatPrice, formatSignedPercent, formatSignedPrice } from '@/lib/format';
+import { formatSignedPercent } from '@/lib/format';
 import { skinHref } from '@/lib/slug';
 import { getTradeupLeaderboard } from '@/lib/tradeup';
 import { contractHref } from '@/lib/tradeup/build-url';
@@ -23,11 +24,11 @@ function top(catalog: Catalog, sort: ExploreSort): ExploreRow[] {
 }
 
 // The other skins of a mix go on the second line, so a row stays two lines tall.
-function contractRow(entry: TradeupLeaderboardEntry): { name: string; detail: string } {
+function contractRow(entry: TradeupLeaderboardEntry): { name: string; detail: ReactNode } {
   const { quantity, name, rest } = contractName(entry);
   return {
     name: `${quantity}× ${name}`,
-    detail: `${rest ? `+ ${rest}` : contractMakeup(entry)}, ${entry.cost_checked ? '' : 'about '}${formatPrice(entry.total_cost_cents)}`,
+    detail: <>{rest ? `+ ${rest}` : contractMakeup(entry)}, {entry.cost_checked ? '' : 'about '}<Price cents={entry.total_cost_cents} /></>,
   };
 }
 
@@ -53,17 +54,17 @@ export default async function MarketToday() {
     <div className="panel grid w-full max-w-6xl divide-white/10 text-left max-lg:divide-y lg:auto-cols-fr lg:grid-flow-col lg:divide-x">
       <Column title="Best trade ups" more="/tradeups" moreLabel="All trade ups" isEmpty={contracts.length === 0}>
         {contracts.map((entry) => (
-          <Row key={entry.id} href={contractHref(entry)} image={entry.inputs[0].image_url} {...contractRow(entry)} figure={formatSignedPrice(entry.ev_cents)} note="on average" />
+          <Row key={entry.id} href={contractHref(entry)} image={entry.inputs[0].image_url} {...contractRow(entry)} figure={<Price cents={entry.ev_cents} signed />} note="on average" />
         ))}
       </Column>
       <Column title="Below usual price" more="/skins?sort=discount" moreLabel="All below usual" isEmpty={cheap.length === 0}>
         {cheap.map(({ item, variant }) => (
-          <Row key={item.key} href={skinHref(item.name)} image={item.imageUrl} name={item.name} detail={`${variant.wear}, usually ${formatPrice(variant.saleCents)}`} figure={`${Math.round((discountOf(variant) ?? 0) * 100)}% below`} note={formatPrice(variant.listingCents)} />
+          <Row key={item.key} href={skinHref(item.name)} image={item.imageUrl} name={item.name} detail={<>{variant.wear}, usually <Price cents={variant.saleCents} /></>} figure={`${Math.round((discountOf(variant) ?? 0) * 100)}% below`} note={<Price cents={variant.listingCents} />} />
         ))}
       </Column>
       <Column title="Rising this month" more="/skins?sort=rising" moreLabel="All rising" isEmpty={rising.length === 0}>
         {rising.map(({ item, variant }) => (
-          <Row key={item.key} href={skinHref(item.name)} image={item.imageUrl} name={item.name} detail={variant.wear} figure={formatSignedPercent(variant.change30d ?? 0)} note={formatPrice(variant.saleCents)} />
+          <Row key={item.key} href={skinHref(item.name)} image={item.imageUrl} name={item.name} detail={variant.wear} figure={formatSignedPercent(variant.change30d ?? 0)} note={<Price cents={variant.saleCents} />} />
         ))}
       </Column>
     </div>
@@ -99,7 +100,7 @@ function Column({ title, more, moreLabel, isEmpty, children }: { title: string; 
   );
 }
 
-function Row({ href, image, name, detail, figure, note }: { href: string; image: string | null; name: string; detail: string; figure: string; note: string }) {
+function Row({ href, image, name, detail, figure, note }: { href: string; image: string | null; name: string; detail: ReactNode; figure: ReactNode; note: ReactNode }) {
   return (
     <li>
       <Link href={href} prefetch={false} className="group/row flex items-center gap-related py-item text-sm text-zinc-400 tabular-nums">

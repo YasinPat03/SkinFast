@@ -1,12 +1,14 @@
+import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { QuestionMark } from 'trazo-stickers';
 import ExploreFilters, { type SelectOptions } from '@/components/ExploreFilters';
+import Price from '@/components/Price';
 import SkinTile, { TileGrid } from '@/components/SkinTile';
 import WeaponLinks from '@/components/WeaponLinks';
 import { type ExploreKind, type ExploreRow, type ExploreSort, WEAPON_GROUPS, discountOf, exploreSkins, findWeaponPage, weaponHref } from '@/lib/explore';
 import { type ExploreValues, exploreHref } from '@/lib/explore-url';
-import { formatPrice, formatSignedPercent, pluralize } from '@/lib/format';
+import { formatSignedPercent, pluralize } from '@/lib/format';
 import { pageMetadata } from '@/lib/page-metadata';
 import { WEAR_ORDER, shortWear } from '@/lib/skin-display';
 import { skinHref, slugOf } from '@/lib/slug';
@@ -16,11 +18,13 @@ import { RARITY_NAMES } from '@/lib/tradeup/rules';
 
 const PAGE_SIZE = 48;
 
-const SORTS: Record<ExploreSort, { label: string; note: string }> = {
+const SOLD_OFTEN = <>Only skins that sell at least 10 times a month and usually cost <Price cents={100} as="short" /> or more.</>;
+
+const SORTS: Record<ExploreSort, { label: string; note: ReactNode }> = {
   popular: { label: 'Most sold', note: 'Ranked by copies sold in the last 30 days.' },
-  discount: { label: 'Furthest below usual price', note: 'Cheapest listing against the middle of up to 15 recent sales. Only skins that sell at least 10 times a month and usually cost $1 or more.' },
-  rising: { label: 'Rising the most', note: 'This week’s price against the same week a month ago. Only skins that sell at least 10 times a month and usually cost $1 or more.' },
-  falling: { label: 'Falling the most', note: 'This week’s price against the same week a month ago. Only skins that sell at least 10 times a month and usually cost $1 or more.' },
+  discount: { label: 'Furthest below usual price', note: <>Cheapest listing against the middle of up to 15 recent sales. {SOLD_OFTEN}</> },
+  rising: { label: 'Rising the most', note: <>This week’s price against the same week a month ago. {SOLD_OFTEN}</> },
+  falling: { label: 'Falling the most', note: <>This week’s price against the same week a month ago. {SOLD_OFTEN}</> },
   cheap: { label: 'Lowest price', note: 'Ranked by the cheapest listing on Steam.' },
   expensive: { label: 'Highest price', note: 'Ranked by the cheapest listing on Steam.' },
 };
@@ -161,14 +165,14 @@ function Figures({ row: { variant }, sort }: { row: ExploreRow; sort: ExploreSor
   return (
     <>
       <span className="flex flex-wrap items-baseline justify-between gap-x-related">
-        <span className="text-base font-medium text-white">{listingCents == null ? 'None listed' : formatPrice(listingCents)}</span>
+        <span className="text-base font-medium text-white">{listingCents == null ? 'None listed' : <Price cents={listingCents} />}</span>
         <span className="text-zinc-400"><abbr title={variant.wear} className="no-underline">{shortWear(variant.wear)}</abbr></span>
       </span>
-      {sort === 'discount' && discount != null && <span className="block text-green-400">{Math.round(discount * 100)}% below {formatPrice(saleCents)}</span>}
+      {sort === 'discount' && discount != null && <span className="block text-green-400">{Math.round(discount * 100)}% below <Price cents={saleCents} /></span>}
       {(sort === 'rising' || sort === 'falling') && change30d != null && (
         <span className={`block ${change30d >= 0 ? 'text-green-400' : 'text-red-400'}`}>{formatSignedPercent(change30d)} in a month</span>
       )}
-      {sort !== 'discount' && sort !== 'rising' && sort !== 'falling' && saleCents != null && <span className="block">usually {formatPrice(saleCents)}</span>}
+      {sort !== 'discount' && sort !== 'rising' && sort !== 'falling' && saleCents != null && <span className="block">usually <Price cents={saleCents} /></span>}
       {sold30d != null && <span className="block text-zinc-400">{sold30d.toLocaleString('en-US')} sold a month</span>}
     </>
   );

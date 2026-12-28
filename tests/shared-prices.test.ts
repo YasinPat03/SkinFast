@@ -160,7 +160,7 @@ test('the home page lists four trade ups whether or not one is checked, checked 
   const listed = async () => {
     const html = renderToStaticMarkup(await MarketToday());
     const list = /<h2[^>]*>Best trade ups<\/h2>.*?<\/section>/.exec(html)?.[0] ?? '';
-    return [...list.matchAll(/<li>(.*?)<\/li>/g)].map(([, row]) => row.replace(/(<[^>]+>)+/g, ' ').trim());
+    return [...list.matchAll(/<li>(.*?)<\/li>/g)].map(([, row]) => row.replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ').trim());
   };
 
   sharedPrices = async () => snapshot(start, 500);

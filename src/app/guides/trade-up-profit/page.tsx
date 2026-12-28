@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import GuidePage, { GuideSection, GuideTable } from '@/components/GuidePage';
-import { formatPrice, formatShare } from '@/lib/format';
+import Price from '@/components/Price';
+import { formatShare } from '@/lib/format';
 import { guideHref, guideOf } from '@/lib/guides';
 import { buyerPays, sellerReceives } from '@/lib/market/fees';
 import { pageMetadata } from '@/lib/page-metadata';
@@ -27,9 +28,9 @@ export default function TradeUpProfit() {
         <p>The buyer pays your amount plus 15%: 5% for Steam and 10% for the game. Each fee is at least one cent, so cheap skins lose the most.</p>
         <GuideTable
           head={['Sells for', 'You keep', 'Share you keep']}
-          rows={SALES.map((cents) => [formatPrice(cents), formatPrice(sellerReceives(cents)), formatShare(sellerReceives(cents) / cents)])}
+          rows={SALES.map((cents) => [<Price key="price" cents={cents} />, <Price key="kept" cents={sellerReceives(cents)} />, formatShare(sellerReceives(cents) / cents)])}
         />
-        <p>If a contract costs {formatPrice(COST)}, the result has to sell for {formatPrice(buyerPays(COST))} before you break even.</p>
+        <p>If a contract costs <Price cents={COST} />, the result has to sell for <Price cents={buyerPays(COST)} /> before you break even.</p>
       </GuideSection>
 
       <GuideSection title="Ten copies cost more than ten times the first">

@@ -52,15 +52,15 @@ export function toSeries(points: HistoryPoint[], range: HistoryRange, today: num
     .map(([day, bucket]) => ({ day, cents: medianPrice(bucket), sold: bucket.reduce((sum, point) => sum + point[2], 0) }));
 }
 
-// Round values that cover the range, about `count` of them.
-export function niceTicks(min: number, max: number, count = 4): number[] {
+// Round values that cover the range, about `count` of them, at least `minStep` apart.
+export function niceTicks(min: number, max: number, minStep = 1, count = 4): number[] {
   if (max <= min) {
-    const pad = Math.max(1, max * 0.1);
-    return niceTicks(Math.max(0, min - pad), max + pad, count);
+    const pad = Math.max(minStep, max * 0.1);
+    return niceTicks(Math.max(0, min - pad), max + pad, minStep, count);
   }
   const rough = (max - min) / count;
   const power = 10 ** Math.floor(Math.log10(rough));
-  const step = Math.max(1, [1, 2, 5, 10].map((factor) => factor * power).find((size) => size >= rough) ?? 10 * power);
+  const step = Math.max(minStep, [1, 2, 5, 10].map((factor) => factor * power).find((size) => size >= rough) ?? 10 * power);
   const ticks: number[] = [];
   for (let tick = Math.floor(min / step) * step; ; tick += step) {
     ticks.push(tick);

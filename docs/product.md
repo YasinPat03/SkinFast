@@ -113,6 +113,17 @@ was written none of these 25 had been, so expect some to drop out as the checks 
 them. There is more to read too: 164 listings instead of 100. They are now read again
 after 8 hours instead of 6, so that a full round fits at two requests per run.
 
+## 8. Prices in the visitor's currency
+
+Steam's prices are stored in US dollars and converted in the browser, because pages are
+cached once for everyone. `/api/currency` answers with the currency of the visitor's
+country and the day's rates from [Frankfurter](https://frankfurter.dev), which are kept
+for 12 hours. Steam converts with its own rates, so its page can differ a little. Reading
+those would cost requests the price sync needs.
+
+Until the browser knows the currency, prices keep their place but stay unseen, for three
+seconds at most. Without a country or without rates, people see dollars.
+
 ## Turned down, and why
 
 - **Inventory import.** Steam limits those requests per address, the same limit the

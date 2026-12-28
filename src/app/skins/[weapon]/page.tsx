@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BreadcrumbJsonLd } from '@/components/JsonLd';
+import Price from '@/components/Price';
 import PriceRange from '@/components/PriceRange';
 import SkinTile, { TileGrid } from '@/components/SkinTile';
 import { WeaponLink } from '@/components/WeaponLinks';
@@ -57,7 +58,7 @@ export default async function WeaponSkinsPage({ params }: Props) {
           <h1 className="font-pixel text-pixel-1 text-balance text-white">{weaponTitle(page)}</h1>
           <p className="max-w-prose text-base text-pretty text-zinc-300 tabular-nums">
             {items.length === 1 ? 'There is one' : `There are ${items.length.toLocaleString('en-US')}`} in CS2.
-            {cheapest && dearest && cheapest.item !== dearest.item && <> The cheapest on Steam is <SkinLink item={cheapest.item} /> at {formatPrice(cheapest.cents)}. The dearest is <SkinLink item={dearest.item} />, from {formatPrice(dearest.cents)}.</>}
+            {cheapest && dearest && cheapest.item !== dearest.item && <> The cheapest on Steam is <SkinLink item={cheapest.item} /> at <Price cents={cheapest.cents} />. The dearest is <SkinLink item={dearest.item} />, from <Price cents={dearest.cents} />.</>}
           </p>
           <p className="text-sm">
             <Link
@@ -132,7 +133,7 @@ function Weapons({ catalog, page }: { catalog: Catalog; page: WeaponPage }) {
           const shown = dearest?.item ?? items[0];
           return (
             <SkinTile key={weapon} href={weaponHref(weapon)} label={pluralize(items.length, 'skin')} name={weapon} image={shown.imageUrl} rarityId={shown.rarityId} eager={place < EAGER_TILES}>
-              <span className="block text-base font-medium text-white">{cheapest ? `from ${formatPrice(cheapest.cents)}` : 'None listed'}</span>
+              <span className="block text-base font-medium text-white">{cheapest ? <>from <Price cents={cheapest.cents} /></> : 'None listed'}</span>
             </SkinTile>
           );
         })}

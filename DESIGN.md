@@ -23,7 +23,7 @@ stays calm so the numbers can be read.
 2. Spacing uses the named tokens only (`p-panel`, `gap-related`). `p-4` or `gap-2` fails `tests/spacing.test.ts`.
 3. The pixel font is for names and headings. Numbers people compare are Geist Sans with `tabular-nums`.
 4. Green means gain, a price rising or below usual, or the outcome someone wants. Red means loss, a price falling, or an error. Nothing else is green or red.
-5. Money, percentages and counts go through `src/lib/format.ts`. Never format them by hand.
+5. Money on a page is `<Price cents={…} />`, which shows it in the visitor's currency. Percentages and counts go through `src/lib/format.ts`. Never format them by hand.
 6. Every figure has a label at every screen size. Column headings are hidden on phones, so the label moves into the row.
 7. Never show a gain, a loss or a chance that rests on a missing number. Say what is missing instead.
 8. Colour is never the only signal. Pair it with a sign, a word or a texture.
@@ -47,6 +47,8 @@ Look here before building anything new.
 | Float range of a skin | `WearScale` |
 | One choice out of a few, all visible | `SegmentedControl` and `Segment` in `src/components/ui/toggle-group.tsx` |
 | On/off setting | `SwitchField` in `src/components/ui/switch.tsx` |
+| Amount of money | `Price` in `src/components/Price.tsx`, with `signed` for gains and losses |
+| Money inside a label or other plain text | `useCurrency()` and `formatPrice(cents, currency)` |
 | Lowest and highest price | `AmountRange` and `amountProblem` |
 | A reason to doubt a figure | `Notice`, or `DataStatusNotice` for old market data |
 | Page that is only a message | `StateScreen` |
@@ -191,7 +193,9 @@ Half steps such as `h-2.5` fail the test too.
 
 - **Lead with the answer.** The figure someone acts on is the bright one: "13% below" first, with the price as the note under it.
 - **After fees, always.** Anything about selling is what the person keeps. Say so once on the page.
-- **Signs:** use `formatSignedPrice` and `formatSignedPercent` for changes. They use a true minus sign.
+- **Signs:** use `<Price signed>` and `formatSignedPercent` for changes. They use a true minus sign.
+- **Currency:** everything is stored, calculated and put in addresses in US dollars. Only `Price` and `AmountRange` convert. The visitor's country picks the currency until they pick one in the header, and US dollars are for everyone we can't place. Page titles, descriptions and structured data stay in dollars, because they are the same for everyone.
+- **Long amounts:** "₫259,720,000" is a normal price in some currencies. Give columns of money a `min-w`, not a `w`, and check a page in Vietnamese dong.
 - **Chances:** `formatChance`. Shares that can pass 100%: `formatShare`. Rare odds read better as "1 in 391".
 - **Missing values:** a dash in a table, words elsewhere ("None listed", "No sales yet"). Never $0 without saying why.
 - **Estimates:** put "estimate" or "Est." right beside the figure, not in a footnote.
@@ -260,7 +264,7 @@ Design all of these before calling a page finished.
   - "you keep" for money after fees, "come out ahead" for making a profit
   - "mix" for a contract made of different skins, "mix from 3 collections" for where they come from
   - "wear", "float", "StatTrak", "Souvenir"
-- Use curly apostrophes (’) in visible text, and `$1,234.56` for money.
+- Use curly apostrophes (’) in visible text, and `$1,234.56` for money. Other currencies keep that order: `€1,234.56`.
 
 ## Accessibility
 

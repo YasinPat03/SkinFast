@@ -11,6 +11,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import DataStatusNotice from '@/components/DataStatusNotice';
 import DitherGlow from '@/components/DitherGlow';
 import JsonLd, { BreadcrumbJsonLd } from '@/components/JsonLd';
+import Price, { ConversionNote } from '@/components/Price';
 import PriceRefreshButton from '@/components/PriceRefreshButton';
 import PriceHistory, { type HistoryVariant } from '@/components/PriceHistory';
 import SkinImage from '@/components/SkinImage';
@@ -262,6 +263,7 @@ export default async function SkinDetailPage({ params }: { params: Promise<{ slu
           )}
           <div className="text-sm text-zinc-400">
             {hasPrices && <p>Prices open the listing on Steam. The usual price is the middle of up to 15 recent sales.</p>}
+            {hasPrices && <ConversionNote />}
             {oldestUpdate && <p className="mt-bound">Checked {timeAgo(oldestUpdate)}.</p>}
             <PriceRefreshButton key={id} skinId={id} isStale={hasStalePrice} hasPrices={hasPrices} />
           </div>
@@ -342,7 +344,7 @@ function Unboxing({ odds }: { odds: UnboxOdds[] }) {
       <dt className="text-zinc-400">Unboxing it</dt>
       <dd className="mt-bound max-w-prose text-pretty text-zinc-100">
         One in {Math.round(1 / best.chance).toLocaleString('en-US')} openings, in any wear.
-        {best.costCents != null && ` That’s ${formatPrice(Math.round(best.costCents / best.chance / 100) * 100).replace('.00', '')} of cases and keys on average.`}
+        {best.costCents != null && <> That’s <Price cents={best.costCents / best.chance} as="whole" /> of cases and keys on average.</>}
       </dd>
     </div>
   );
@@ -364,7 +366,7 @@ function PriceCell({ variant }: { variant: SkinVariantQuote | undefined }) {
         rel="noreferrer"
         className={`text-base font-medium underline decoration-white/25 underline-offset-4 hover:decoration-violet-300 ${listed == null ? 'text-zinc-300' : 'text-white'}`}
       >
-        {formatPrice(listed ?? usual)}
+        <Price cents={listed ?? usual} />
         <span className="sr-only"> on Steam (opens in a new tab)</span>
       </a>
       <span className="mt-bound flex flex-wrap justify-end gap-x-related text-zinc-400">
@@ -375,7 +377,7 @@ function PriceCell({ variant }: { variant: SkinVariantQuote | undefined }) {
           </>
         ) : (
           <>
-            {usual != null && <span>usually {formatPrice(usual)}</span>}
+            {usual != null && <span>usually <Price cents={usual} /></span>}
             {!!variant.sell_listings && <span>{variant.sell_listings.toLocaleString('en-US')} listed</span>}
           </>
         )}

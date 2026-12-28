@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { ArrowRight } from '@keyline-icons/react/sharp/icons/arrow-right';
+import Price from '@/components/Price';
 import SkinImage from '@/components/SkinImage';
-import { formatChance, formatPrice, formatSignedPrice } from '@/lib/format';
+import { formatChance } from '@/lib/format';
 import { contractHref } from '@/lib/tradeup/build-url';
 import { contractMakeup, contractName } from '@/lib/tradeup/describe';
 import type { TradeupLeaderboardEntry } from '@/lib/tradeup/types';
@@ -23,10 +24,10 @@ function ContractItem({ entry }: { entry: TradeupLeaderboardEntry }) {
         <SkinImage src={entry.inputs[0].image_url} width={64} height={48} />
         <span className="min-w-0 flex-1">
           <span className="block text-base font-medium text-white"><span className="text-zinc-400">{quantity}×</span> {name}{rest && ` + ${rest}`}</span>
-          <span className="block">{contractMakeup(entry)}, {entry.cost_checked ? '' : 'about '}{formatPrice(entry.total_cost_cents)}</span>
+          <span className="block">{contractMakeup(entry)}, {entry.cost_checked ? '' : 'about '}<Price cents={entry.total_cost_cents} /></span>
         </span>
         <span className="text-right">
-          <span className={`block text-base font-semibold ${entry.ev_cents >= 0 ? 'text-green-400' : 'text-red-400'}`}>{formatSignedPrice(entry.ev_cents)}</span>
+          <span className={`block text-base font-semibold ${entry.ev_cents >= 0 ? 'text-green-400' : 'text-red-400'}`}><Price cents={entry.ev_cents} signed /></span>
           <span className="block">{formatChance(entry.profit_chance)} profit</span>
         </span>
         <ArrowRight className="size-5 shrink-0 text-zinc-400" />

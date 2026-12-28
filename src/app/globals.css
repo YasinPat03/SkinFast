@@ -249,6 +249,16 @@
 }
 
 @layer components {
+  /* Prices arrive in dollars. While they are about to become another currency they
+     keep their place unseen, for 3 s at most in case the scripts never load. */
+  [data-converting] [data-price="USD"] {
+    animation: price-wait 3s step-end;
+  }
+  @keyframes price-wait {
+    from { visibility: hidden; }
+    to { visibility: visible; }
+  }
+
   .font-pixel {
     font-weight: 400;
     font-synthesis: none;

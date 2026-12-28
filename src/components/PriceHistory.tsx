@@ -1,9 +1,12 @@
 'use client';
 
-import { type KeyboardEvent, type PointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from '@keyline-icons/react/sharp/icons/chevron-down';
+import Price from '@/components/Price';
 import { Segment, SegmentedControl } from '@/components/ui/toggle-group';
 import { Skeleton } from '@/components/ui/skeleton';
+import { hasDecimals } from '@/lib/currency';
+import { useCurrency } from '@/lib/currency-store';
 import { formatPrice, formatSignedPercent, pluralize } from '@/lib/format';
 import { sellerReceives } from '@/lib/market/fees';
 import type { SkinHistory } from '@/lib/market/history';
@@ -23,6 +26,8 @@ const DAY_MS = 86_400_000;
 const PRICE_HEIGHT = 220;
 const SOLD_HEIGHT = 56;
 const GUTTER = 64;
+// About how wide one is in the price scale, for amounts too long for the gutter.
+const CHARACTER = 7;
 const TOP = 12;
 // Fewer points than this and the line alone hides how thin the data is.
 const DOTS_UP_TO = 30;
@@ -135,7 +140,7 @@ export default function PriceHistory({ skinId, variants }: { skinId: string; var
                   {[...series].reverse().map((point) => (
                     <tr key={point.day}>
                       <th scope="row" className="py-item-y text-left font-normal">{bucketLabel(point.day, RANGES[range].bucketDays)}</th>
-                      <td className="py-item-y text-right text-white">{formatPrice(point.cents)}</td>
+                      <td className="py-item-y text-right text-white"><Price cents={point.cents} /></td>
                       <td className="py-item-y text-right">{point.sold.toLocaleString('en-US')}</td>
                     </tr>
                   ))}
@@ -154,11 +159,11 @@ function Figures({ variant, series, range }: { variant: HistoryVariant; series: 
   const gap = listedCents != null && usualCents ? (listedCents / usualCents - 1) * 100 : null;
   const prices = series.map((point) => point.cents);
   const change = series.length > 1 ? (prices[prices.length - 1] / prices[0] - 1) * 100 : null;
-  const figures: [string, string, string | null][] = [
-    ['Usual price', formatPrice(usualCents), usualCents ? `You’d keep ${formatPrice(sellerReceives(usualCents))}` : null],
-    ['Cheapest now', formatPrice(listedCents), gap == null ? null : Math.abs(gap) < 1 ? 'About the usual price' : `${Math.abs(gap).toFixed(0)}% ${gap < 0 ? 'below' : 'above'} usual`],
+  const figures: [string, ReactNode, ReactNode][] = [
+    ['Usual price', <Price key="usual" cents={usualCents} />, usualCents ? <>You’d keep <Price cents={sellerReceives(usualCents)} /></> : null],
+    ['Cheapest now', <Price key="listed" cents={listedCents} />, gap == null ? null : Math.abs(gap) < 1 ? 'About the usual price' : `${Math.abs(gap).toFixed(0)}% ${gap < 0 ? 'below' : 'above'} usual`],
     ['Sold in 30 days', sold30d == null ? '–' : sold30d.toLocaleString('en-US'), sold30d ? (sold30d >= 30 ? `About ${Math.round(sold30d / 30).toLocaleString('en-US')} a day` : `One every ${pluralize(Math.round(30 / sold30d), 'day')}`) : null],
-    [range === 'all' ? 'Since the first sale' : `Over ${RANGES[range].label === '1Y' ? 'a year' : RANGES[range].label === '3M' ? '3 months' : 'a month'}`, change == null ? '–' : formatSignedPercent(change), prices.length > 1 ? `${formatPrice(Math.min(...prices))} to ${formatPrice(Math.max(...prices))}` : null],
+    [range === 'all' ? 'Since the first sale' : `Over ${RANGES[range].label === '1Y' ? 'a year' : RANGES[range].label === '3M' ? '3 months' : 'a month'}`, change == null ? '–' : formatSignedPercent(change), prices.length > 1 ? <><Price cents={Math.min(...prices)} /> to <Price cents={Math.max(...prices)} /></> : null],
   ];
   return (
     <dl className="grid grid-cols-2 gap-x-section gap-y-group border-t border-white/10 pt-group tabular-nums lg:grid-cols-4">
@@ -177,6 +182,7 @@ function Chart({ series, range, name }: { series: SeriesPoint[]; range: HistoryR
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
   const hintId = useId();
+  const currency = useCurrency();
   const { bucketDays, per } = RANGES[range];
 
   useEffect(() => {
@@ -187,14 +193,15 @@ function Chart({ series, range, name }: { series: SeriesPoint[]; range: HistoryR
     return () => observer.disconnect();
   }, []);
 
-  const plot = Math.max(0, width - GUTTER);
+  const prices = series.map((point) => point.cents);
+  // Round in the currency people read, not in dollars.
+  const ticks = niceTicks(Math.min(...prices) * currency.rate, Math.max(...prices) * currency.rate, hasDecimals(currency) ? 1 : 100).map((tick) => tick / currency.rate);
+  const plot = Math.max(0, width - Math.max(GUTTER, ...ticks.map((tick) => formatPrice(tick, currency).length * CHARACTER)));
   const first = series[0].day;
   const span = Math.max(1, series[series.length - 1].day - first);
   const barWidth = Math.max(1, Math.min(16, (plot / (span / bucketDays + 1)) - 2));
   const x = (day: number) => barWidth / 2 + ((day - first) / span) * Math.max(0, plot - barWidth);
 
-  const prices = series.map((point) => point.cents);
-  const ticks = niceTicks(Math.min(...prices), Math.max(...prices));
   const [low, high] = [ticks[0], ticks[ticks.length - 1]];
   const y = (cents: number) => TOP + (1 - (cents - low) / (high - low)) * (PRICE_HEIGHT - TOP);
   const mostSold = Math.max(...series.map((point) => point.sold));
@@ -252,7 +259,7 @@ function Chart({ series, range, name }: { series: SeriesPoint[]; range: HistoryR
             {ticks.map((tick) => (
               <g key={tick}>
                 <line x1={0} x2={plot} y1={y(tick)} y2={y(tick)} className="stroke-white/10" />
-                <text x={width} y={y(tick) + 4} textAnchor="end" className="fill-zinc-400">{formatPrice(tick)}</text>
+                <text x={width} y={y(tick) + 4} textAnchor="end" className="fill-zinc-400">{formatPrice(tick, currency)}</text>
               </g>
             ))}
             <path d={path} fill="none" strokeWidth={2} strokeLinejoin="round" className="stroke-violet-300" />
@@ -303,7 +310,7 @@ function Chart({ series, range, name }: { series: SeriesPoint[]; range: HistoryR
           className="pointer-events-none absolute top-0 rounded-lg border border-zinc-700 bg-zinc-900 px-item py-item-y text-sm whitespace-nowrap text-zinc-300"
           style={x(point.day) < plot / 2 ? { left: x(point.day) + 12 } : { right: width - x(point.day) + 12 }}
         >
-          <span className="block font-semibold text-white">{formatPrice(point.cents)}</span>
+          <span className="block font-semibold text-white"><Price cents={point.cents} /></span>
           <span className="block">{point.sold.toLocaleString('en-US')} sold</span>
           <span className="block text-zinc-400">{bucketLabel(point.day, bucketDays)}</span>
         </div>

@@ -53,7 +53,7 @@ export function GuideSection({ title, children }: { title: string; children: Rea
 }
 
 // Figures side by side: what it is, then one or more numbers.
-export function GuideTable({ head, rows }: { head: string[]; rows: string[][] }) {
+export function GuideTable({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   return (
     <table className="w-full text-sm tabular-nums">
       <thead className="border-b border-white/15 text-zinc-400">
@@ -62,8 +62,8 @@ export function GuideTable({ head, rows }: { head: string[]; rows: string[][] })
         </tr>
       </thead>
       <tbody className="divide-y divide-white/10">
-        {rows.map(([name, ...figures]) => (
-          <tr key={name}>
+        {rows.map(([name, ...figures], row) => (
+          <tr key={row}>
             <th scope="row" className="py-item-y text-left font-medium text-white">{name}</th>
             {figures.map((figure, index) => <td key={head[index + 1]} className="py-item-y pl-related text-right">{figure}</td>)}
           </tr>

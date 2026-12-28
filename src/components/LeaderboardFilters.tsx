@@ -99,7 +99,7 @@ export default function LeaderboardFilters({ applied }: { applied: LeaderboardFi
           onChange={(end, value) => change(end === 'min' ? { minCost: value } : { maxCost: value }, TYPING_PAUSE_MS)}
           onBlur={() => apply(values)}
           className="max-sm:w-full"
-          fieldClassName="max-sm:flex-1 sm:w-24"
+          fieldClassName="max-sm:flex-1 sm:w-32"
         />
 
         <SwitchField checked={values.specificFloats} onCheckedChange={(specificFloats) => change({ specificFloats })}>

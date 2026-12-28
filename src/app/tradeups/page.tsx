@@ -6,8 +6,9 @@ import DataStatusNotice from '@/components/DataStatusNotice';
 import LeaderboardFilters, { type LeaderboardFilterValues } from '@/components/LeaderboardFilters';
 import InputWear from '@/components/InputWear';
 import OutcomeStrip from '@/components/OutcomeStrip';
+import Price from '@/components/Price';
 import SkinImage from '@/components/SkinImage';
-import { formatChance, formatPrice, formatSignedPercent, formatSignedPrice } from '@/lib/format';
+import { formatChance, formatSignedPercent } from '@/lib/format';
 import { type DataStatus, getDataStatus } from '@/lib/market/status';
 import { pageMetadata } from '@/lib/page-metadata';
 import { getTradeupLeaderboard } from '@/lib/tradeup';
@@ -204,15 +205,15 @@ function ContractRow({ entry, rank }: { entry: TradeupLeaderboardEntry; rank: nu
           <span className="flex items-center gap-related max-lg:order-last max-lg:col-span-full">
             <span className="w-14 shrink-0 text-sm font-medium text-white max-lg:w-20">{formatChance(entry.profit_chance)}<span aria-hidden className="font-normal text-zinc-300 lg:hidden"> profit</span></span>
             <OutcomeStrip label="chance of profit" segments={entry.outcomes.map((outcome) => ({ share: outcome.probability, good: outcome.net_cents > cost }))} />
-            <span className="min-w-32 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{entry.cost_checked ? 'Cost' : 'Est. cost'} {formatPrice(cost)}</span>
+            <span className="min-w-32 shrink-0 text-right text-sm text-zinc-300 lg:hidden">{entry.cost_checked ? 'Cost' : 'Est. cost'} <Price cents={cost} /></span>
           </span>
 
           <span className="text-right text-base text-white max-lg:hidden">
-            <span className="sr-only">Cost </span>{formatPrice(cost)}
+            <span className="sr-only">Cost </span><Price cents={cost} />
             {!entry.cost_checked && <span className="block text-sm text-zinc-400">estimate</span>}
           </span>
           <span className={`text-right text-base font-semibold ${evColor} ${inputs.length > 1 ? 'max-sm:order-1 max-sm:col-span-full max-sm:flex max-sm:items-baseline max-sm:justify-between' : ''}`}>
-            <span><span className="sr-only">Expected value </span><span aria-hidden className="text-sm font-normal text-zinc-300 lg:hidden">EV </span>{formatSignedPrice(entry.ev_cents)}</span>
+            <span><span className="sr-only">Expected value </span><span aria-hidden className="text-sm font-normal text-zinc-300 lg:hidden">EV </span><Price cents={entry.ev_cents} signed /></span>
             <span className="block text-sm font-normal lg:hidden"><span className="text-zinc-300">ROI </span>{formatSignedPercent(entry.roi_percent)}</span>
           </span>
           <span className={`text-right text-base max-lg:hidden ${evColor}`}><span className="sr-only">ROI </span>{formatSignedPercent(entry.roi_percent)}</span>

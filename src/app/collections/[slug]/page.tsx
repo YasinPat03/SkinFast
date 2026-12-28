@@ -2,12 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import ContractList from '@/components/ContractList';
+import Price from '@/components/Price';
 import SkinImage from '@/components/SkinImage';
 import SkinTile, { TileGrid } from '@/components/SkinTile';
 import PriceRange from '@/components/PriceRange';
 import { BreadcrumbJsonLd } from '@/components/JsonLd';
 import { casesOf, findCollection, priceRange, tiersOf } from '@/lib/explore';
-import { formatPrice, pluralize } from '@/lib/format';
+import { pluralize } from '@/lib/format';
 import { pageMetadata } from '@/lib/page-metadata';
 import { rarityTextColor } from '@/lib/skin-display';
 import { skinHref, slugOf } from '@/lib/slug';
@@ -49,7 +50,7 @@ export default async function CollectionPage({ params }: Props) {
           <div className="min-w-0 flex-1 space-y-related">
             <h1 className="font-pixel text-pixel-1 text-balance text-white">{pool.name}</h1>
             <p className="max-w-prose text-base text-pretty text-zinc-300 tabular-nums">
-              {listed.length > 0 && `One of each skin, in its cheapest wear, costs ${formatPrice(listed.reduce((sum, cents) => sum + cents, 0))}${missing > 0 ? `, without ${pluralize(missing, 'skin')} nobody is selling` : ''}. `}
+              {listed.length > 0 && <>One of each skin, in its cheapest wear, costs <Price cents={listed.reduce((sum, cents) => sum + cents, 0)} />{missing > 0 && `, without ${pluralize(missing, 'skin')} nobody is selling`}. </>}
               {box && <>Drops from the <Link href={`/cases/${slugOf(box.name)}`} className="text-action">{box.name}</Link>.</>}
             </p>
           </div>
